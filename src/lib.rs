@@ -3,6 +3,20 @@
 //! The solver computes added mass at the two frequency limits from a wetted,
 //! triangular surface mesh. Coordinates are right-handed, with the mean free
 //! surface at z = 0 and positive z up.
+//!
+//! ```no_run
+//! # fn main() -> Result<(), Box<dyn std::error::Error>> {
+//! use std::{fs::File, io::BufReader};
+//! use swell::{FrequencyLimit, Point, solve_added_mass, wamit::read_gdf};
+//!
+//! let hull = read_gdf(BufReader::new(File::open("hull.gdf")?))?;
+//! let mass = solve_added_mass(
+//!     &hull.triangles, FrequencyLimit::Zero, 1025.0, Point::origin(),
+//! )?;
+//! println!("Surge added mass: {} kg", mass.coefficients()[0][0]);
+//! # Ok(())
+//! # }
+//! ```
 
 mod panel;
 mod radiation;

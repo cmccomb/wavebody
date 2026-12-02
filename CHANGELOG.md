@@ -1,0 +1,17 @@
+# Changelog
+
+## Unreleased
+
+- Rename the library and command-line tool to `swell`.
+- Add analytical checks for three surface-piercing geometries and for a
+  rotated ellipsoid evaluated about an offset reference point.
+- Add MIT licensing and continuous integration on Linux, macOS, and Windows,
+  including the minimum supported Rust toolchain.
+
+## 0.1.0
+
+- Solve the zero- and infinite-frequency added-mass limits for a rigid body in
+  infinite depth using a triangular wetted mesh.
+- Read low-order WAMIT GDF geometry and write the limiting blocks of a WAMIT
+  Option 1 file.
+- Compare both 6×6 matrices with Capytaine on a submerged ellipsoid.

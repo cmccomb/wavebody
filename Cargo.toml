@@ -1,9 +1,15 @@
 [package]
-name = "wavebem"
+name = "swell"
 version = "0.1.0"
+authors = ["Chris McComb"]
 edition = "2024"
 rust-version = "1.89"
 description = "Boundary element methods for linear wave–body hydrodynamics"
+readme = "README.md"
+license = "MIT"
+keywords = ["hydrodynamics", "boundary-element", "waves", "engineering"]
+categories = ["mathematics", "science", "simulation"]
+include = ["src/**", "examples/**", "tests/**", "docs/**", "Cargo.lock", "Cargo.toml", "README.md", "LICENSE", "CHANGELOG.md"]
 
 [dependencies]
 nalgebra = { version = "0.35.0", default-features = false, features = ["std"] }
