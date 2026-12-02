@@ -1,0 +1,9 @@
+[package]
+name = "wavebem"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.89"
+description = "Boundary element methods for linear wave–body hydrodynamics"
+
+[dependencies]
+nalgebra = { version = "0.35.0", default-features = false, features = ["std"] }
