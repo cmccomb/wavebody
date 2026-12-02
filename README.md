@@ -71,7 +71,8 @@ solutions for a sphere and ellipsoids. They cover all six rigid-body modes
 across the two frequency limits, including rotational inertia, symmetry
 zeros, and nonzero translation–rotation coupling. See
 [analytical cases and results](docs/validation.md) for the formulas, error
-definitions, and mesh refinement study.
+definitions, and the two-family mesh convergence study. The study evaluates
+four resolutions per family and exports the individual coefficients as CSV.
 
 ```sh
 cargo test --locked --all-targets

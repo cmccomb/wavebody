@@ -27,6 +27,14 @@ pub fn half_ellipsoid(
             .collect();
     }
 
+    map_to_ellipsoid(faces, semiaxes, yaw)
+}
+
+pub fn map_to_ellipsoid(
+    faces: Vec<[Point; 3]>,
+    semiaxes: [f64; 3],
+    yaw: f64,
+) -> Result<Vec<Triangle>, InvalidTriangle> {
     let semiaxes = Vector3::from(semiaxes);
     let rotation = Rotation3::from_axis_angle(&Vector3::z_axis(), yaw);
     faces

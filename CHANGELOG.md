@@ -5,6 +5,8 @@
 - Rename the library and command-line tool to `swell`.
 - Add analytical checks for three surface-piercing geometries and for a
   rotated ellipsoid evaluated about an offset reference point.
+- Add a four-resolution mesh convergence study over octahedral and
+  cubed-sphere meshes, with coefficient CSV output and log–log plots.
 - Add MIT licensing and continuous integration on Linux, macOS, and Windows,
   including the minimum supported Rust toolchain.
 

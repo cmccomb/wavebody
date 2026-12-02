@@ -60,7 +60,7 @@ offset preserves the required parity within each block. The transformation
 introduces nonzero off-diagonal terms and tests both entries of each
 reciprocal pair.
 
-## Mesh refinement
+## Analytical regression checks
 
 Each mesh is an octahedron hemisphere with successive triangle subdivision,
 projection to a unit sphere, and scaling along the semiaxes. Entries below
@@ -85,6 +85,50 @@ improve over 256 panels and pass the 3% tolerance on nonzero coefficients.
 cargo test --locked --test analytical
 cargo test --locked --release --test analytical mesh_refinement_study -- --ignored --nocapture
 ```
+
+## Two-family mesh convergence study
+
+The full study uses octahedral subdivision at 64, 256, 1,024, and 4,096
+panels and cubed-sphere meshes at 48, 192, 768, and 3,072 panels. The second
+family grids the lower half of a cube, divides each square into four
+triangles around its center, then projects the vertices to the sphere and
+scales them to the same ellipsoid. Both studies refine the geometry and the
+boundary-element discretization together.
+
+The mesh spacing is `h = sqrt(S_h / N)`, where `S_h` is the computed panel
+area and `N` is the panel count. Define `L` as the longest semiaxis. The
+relative matrix error is the Frobenius norm of the difference divided
+by the Frobenius norm of the reference, after scaling each entry by
+`M`, `ML`, or `ML²` as above. This calculation uses the 18 entries
+across the two analytical blocks, including the analytical zeros. For two
+successive meshes, the observed slope is
+`p = log(error_coarse / error_fine) / log(h_coarse / h_fine)`.
+The CSV retains signed coefficients and gives individual relative error
+when the reference is nonzero. [NASA Glenn guide to spatial convergence](https://www.grc.nasa.gov/www/wind/valid/tutorial/spatconv.html)
+
+| Case | Octahedral fine error | Octahedral fine-pair slope | Cubed-sphere fine error | Cubed-sphere fine-pair slope |
+| --- | ---: | ---: | ---: | ---: |
+| Hemisphere | 1.281% | 0.84 | 1.571% | 0.79 |
+| Prolate half spheroid | 1.277% | 0.84 | 1.580% | 0.78 |
+| Triaxial half ellipsoid | 1.286% | 0.85 | 1.560% | 0.77 |
+| Rotated half ellipsoid, offset reference | 1.287% | 0.85 | 1.558% | 0.77 |
+
+On all eight sequences the matrix error rises from the first mesh to the
+second, then falls on both subsequent refinements. The fine-pair slopes
+characterize the tested resolutions. Establishing an asymptotic order
+would require further refinement. In the rotated case, the coarsest
+cubed-sphere mesh has 1.466% matrix error and 53.927% error in the
+infinite-frequency pitch/roll coefficient. At 3,072 panels the latter
+falls to 2.319%. On the finest octahedral meshes, the worst individual
+error across all cases is 1.412%.
+
+```sh
+cargo run --locked --release --example mesh_convergence > mesh-convergence.csv
+uv run --python 3.12 --with matplotlib==3.11.2 examples/plot_mesh_convergence.py mesh-convergence.csv mesh-convergence.png
+```
+
+Pass a level count from 1 to 3 after `--` for a shorter run. The four-level
+study ran in about two minutes on Oliver.
 
 ## Independent solver comparison
 
