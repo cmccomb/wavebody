@@ -1,5 +1,5 @@
 use nalgebra::{Rotation3, Vector3};
-use swell::{InvalidTriangle, Point, Triangle};
+use wavebody::{InvalidTriangle, Point, Triangle};
 
 pub fn half_ellipsoid(
     semiaxes: [f64; 3],

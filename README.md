@@ -1,4 +1,4 @@
-# swell
+# Wavebody
 
 A native Rust boundary-element library for linear wave–body hydrodynamics.
 The project aims to compute the core first-order quantities available in
@@ -10,7 +10,7 @@ project. See [CHANGELOG.md](CHANGELOG.md) for changes.
 
 ## First implementation
 
-`swell` computes the 6×6 added-mass matrix of a single rigid body in infinite
+`wavebody` computes the 6×6 added-mass matrix of a single rigid body in infinite
 depth at zero and infinite wave frequency. It accepts a triangular wetted
 mesh or a low-order WAMIT `.gdf` file and can write the two limiting blocks of a
 WAMIT Option 1 (`.1`) file. The file contains period, row mode, column mode,
@@ -34,8 +34,8 @@ coordinates before solving if the GDF comes from a run that sets those
 parameters separately.
 
 ```rust
-use swell::wamit::read_gdf;
-use swell::{FrequencyLimit, Point, solve_added_mass};
+use wavebody::wamit::read_gdf;
+use wavebody::{FrequencyLimit, Point, solve_added_mass};
 
 fn surge_added_mass(gdf: &[u8]) -> Result<f64, Box<dyn std::error::Error>> {
     let geometry = read_gdf(gdf)?;
@@ -78,7 +78,7 @@ four resolutions per family and exports the individual coefficients as CSV.
 cargo test --locked --all-targets
 cargo test --locked --release --test analytical mesh_refinement_study -- --ignored --nocapture
 cargo build --release
-uv run --python 3.12 --with capytaine==3.0.0 examples/check_capytaine.py target/release/swell
+uv run --python 3.12 --with capytaine==3.0.0 examples/check_capytaine.py target/release/wavebody
 ```
 
 ## Next solver milestones

@@ -1,5 +1,5 @@
 use nalgebra::Vector3;
-use swell::{InvalidTriangle, Point, Triangle};
+use wavebody::{InvalidTriangle, Point, Triangle};
 
 use crate::mesh::map_to_ellipsoid;
 

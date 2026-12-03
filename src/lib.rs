@@ -7,7 +7,7 @@
 //! ```no_run
 //! # fn main() -> Result<(), Box<dyn std::error::Error>> {
 //! use std::{fs::File, io::BufReader};
-//! use swell::{FrequencyLimit, Point, solve_added_mass, wamit::read_gdf};
+//! use wavebody::{FrequencyLimit, Point, solve_added_mass, wamit::read_gdf};
 //!
 //! let hull = read_gdf(BufReader::new(File::open("hull.gdf")?))?;
 //! let mass = solve_added_mass(

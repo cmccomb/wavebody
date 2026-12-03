@@ -1,5 +1,5 @@
 [package]
-name = "swell"
+name = "wavebody"
 version = "0.1.0"
 authors = ["Chris McComb"]
 edition = "2024"

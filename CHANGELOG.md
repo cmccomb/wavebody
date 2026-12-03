@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-- Rename the library and command-line tool to `swell`.
+- Rename the library and command-line tool to `wavebody`.
 - Add analytical checks for three surface-piercing geometries and for a
   rotated ellipsoid evaluated about an offset reference point.
 - Add a four-resolution mesh convergence study over octahedral and

@@ -140,5 +140,5 @@ dimensionalizes both exported WAMIT blocks before comparing.
 
 ```sh
 cargo build --locked --release
-uv run --python 3.12 --with capytaine==3.0.0 examples/check_capytaine.py target/release/swell
+uv run --python 3.12 --with capytaine==3.0.0 examples/check_capytaine.py target/release/wavebody
 ```

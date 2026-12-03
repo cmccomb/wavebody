@@ -3,13 +3,13 @@ use std::fs::File;
 use std::io::{self, BufReader, BufWriter, Write};
 use std::process::ExitCode;
 
-use swell::wamit::{read_gdf, write_added_mass_limit};
-use swell::{FrequencyLimit, Point, solve_added_mass};
+use wavebody::wamit::{read_gdf, write_added_mass_limit};
+use wavebody::{FrequencyLimit, Point, solve_added_mass};
 
 fn run() -> Result<(), Box<dyn std::error::Error>> {
     let args = env::args_os().skip(1).collect::<Vec<_>>();
     let [geometry, density] = args.as_slice() else {
-        return Err("usage: swell <geometry.gdf> <fluid-density>".into());
+        return Err("usage: wavebody <geometry.gdf> <fluid-density>".into());
     };
     let density = density.to_str().ok_or("invalid density")?.parse()?;
     let geometry = read_gdf(BufReader::new(File::open(geometry)?))?;
@@ -37,7 +37,7 @@ fn main() -> ExitCode {
     match run() {
         Ok(()) => ExitCode::SUCCESS,
         Err(error) => {
-            eprintln!("swell: {error}");
+            eprintln!("wavebody: {error}");
             ExitCode::FAILURE
         }
     }

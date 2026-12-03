@@ -8,7 +8,7 @@ mod cubed_mesh;
 mod mesh;
 
 use analytical::{HEMISPHERE, PROLATE, ROTATED, TRIAXIAL, coefficients};
-use swell::{FrequencyLimit, Triangle};
+use wavebody::{FrequencyLimit, Triangle};
 
 const DOFS: [&str; 6] = ["surge", "sway", "heave", "roll", "pitch", "yaw"];
 
