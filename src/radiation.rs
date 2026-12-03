@@ -1,8 +1,8 @@
 use std::fmt;
 
-use nalgebra::DMatrix;
+use nalgebra::{ComplexField, DMatrix};
 
-use crate::{Point, Triangle};
+use crate::{Point, Triangle, Vector};
 
 /// The two exact frequency limits of the infinite-depth free-surface kernel.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -93,6 +93,31 @@ pub fn solve_added_mass(
     density: f64,
     rotation_center: Point,
 ) -> Result<AddedMass, AddedMassError> {
+    validate_body(panels, density, rotation_center)?;
+    let (single_layer, normal_derivative) =
+        influence_matrices::<f64>(panels, limit.image_sign(), |_, _, _| (0.0, 0.0))?;
+    let (velocities, force_weights) = body_modes(panels, density, rotation_center, 6);
+    let sources = normal_derivative
+        .lu()
+        .solve(&velocities)
+        .ok_or(AddedMassError::SingularSystem)?;
+    let added_mass = force_weights * (single_layer * sources);
+    if !added_mass.iter().all(|x| x.is_finite()) {
+        return Err(AddedMassError::NonFiniteResult);
+    }
+    let coefficients = std::array::from_fn(|i| std::array::from_fn(|j| added_mass[(i, j)]));
+    Ok(AddedMass {
+        coefficients,
+        density,
+        limit,
+    })
+}
+
+pub(crate) fn validate_body(
+    panels: &[Triangle],
+    density: f64,
+    rotation_center: Point,
+) -> Result<(), AddedMassError> {
     if panels.is_empty() {
         return Err(AddedMassError::EmptyMesh);
     }
@@ -112,35 +137,54 @@ pub fn solve_added_mass(
         }
     }
 
-    let count = panels.len();
-    let image_sign = limit.image_sign();
-    let mut single_layer = DMatrix::zeros(count, count);
-    let mut normal_derivative = DMatrix::zeros(count, count);
-    let mut velocities = DMatrix::zeros(count, 6);
-    let mut force_weights = DMatrix::zeros(6, count);
+    Ok(())
+}
 
-    for (i, target) in panels.iter().enumerate() {
-        let field = target.centroid();
-        let normal = target.normal();
-        let rotation = (field - rotation_center).cross(&normal);
+pub(crate) fn body_modes<T: ComplexField<RealField = f64> + Copy>(
+    panels: &[Triangle],
+    density: f64,
+    rotation_center: Point,
+    rhs_count: usize,
+) -> (DMatrix<T>, DMatrix<T>) {
+    let mut velocities = DMatrix::zeros(panels.len(), rhs_count);
+    let mut force_weights = DMatrix::zeros(6, panels.len());
+    for (i, panel) in panels.iter().enumerate() {
+        let normal = panel.normal();
+        let rotation = (panel.centroid() - rotation_center).cross(&normal);
         let modes = [
             normal.x, normal.y, normal.z, rotation.x, rotation.y, rotation.z,
         ];
         for (mode, normal_velocity) in modes.into_iter().enumerate() {
-            velocities[(i, mode)] = normal_velocity;
-            force_weights[(mode, i)] = -density * target.area() * normal_velocity;
+            velocities[(i, mode)] = T::from_real(normal_velocity);
+            force_weights[(mode, i)] = T::from_real(-density * panel.area() * normal_velocity);
         }
+    }
+    (velocities, force_weights)
+}
 
-        // Reflecting the field point is equivalent to reflecting the source.
-        // Apply the same reflection to the field gradient via the target normal.
+pub(crate) fn influence_matrices<T: ComplexField<RealField = f64> + Copy>(
+    panels: &[Triangle],
+    image_sign: f64,
+    correction: impl Fn(Point, Vector, &Triangle) -> (T, T),
+) -> Result<(DMatrix<T>, DMatrix<T>), AddedMassError> {
+    let count = panels.len();
+    let mut single_layer = DMatrix::zeros(count, count);
+    let mut normal_derivative = DMatrix::zeros(count, count);
+
+    for (i, target) in panels.iter().enumerate() {
+        let field = target.centroid();
+        let normal = target.normal();
+        // Reflect the field normal as well as the field point for the image derivative.
         let image_field = Point::new(field.x, field.y, -field.z);
-        let image_normal = crate::Vector::new(normal.x, normal.y, -normal.z);
+        let image_normal = Vector::new(normal.x, normal.y, -normal.z);
         for (j, source) in panels.iter().enumerate() {
             let (direct, direct_gradient) = source.rankine(field, i == j);
             let (image, image_gradient) = source.rankine(image_field, false);
-            let potential = direct + image_sign * image;
-            let derivative =
-                direct_gradient.dot(&normal) + image_sign * image_gradient.dot(&image_normal);
+            let (wave, wave_derivative) = correction(field, normal, source);
+            let potential = T::from_real(direct + image_sign * image) + wave;
+            let derivative = T::from_real(
+                direct_gradient.dot(&normal) + image_sign * image_gradient.dot(&image_normal),
+            ) + wave_derivative;
             if !potential.is_finite() || !derivative.is_finite() {
                 return Err(AddedMassError::InvalidInfluence {
                     target: i,
@@ -150,23 +194,8 @@ pub fn solve_added_mass(
             single_layer[(i, j)] = potential;
             normal_derivative[(i, j)] = derivative;
         }
-
         // Fluid-side jump for G = -1/(4 pi r) and normals into the fluid.
-        normal_derivative[(i, i)] += 0.5;
+        normal_derivative[(i, i)] += T::from_real(0.5);
     }
-
-    let sources = normal_derivative
-        .lu()
-        .solve(&velocities)
-        .ok_or(AddedMassError::SingularSystem)?;
-    let added_mass = force_weights * (single_layer * sources);
-    if !added_mass.iter().all(|x| x.is_finite()) {
-        return Err(AddedMassError::NonFiniteResult);
-    }
-    let coefficients = std::array::from_fn(|i| std::array::from_fn(|j| added_mass[(i, j)]));
-    Ok(AddedMass {
-        coefficients,
-        density,
-        limit,
-    })
+    Ok((single_layer, normal_derivative))
 }

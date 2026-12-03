@@ -18,10 +18,13 @@
 //! # }
 //! ```
 
+mod frequency;
+mod green;
 mod panel;
 mod radiation;
 pub mod wamit;
 
+pub use frequency::{FrequencyError, FrequencySolution, solve_frequency};
 pub use panel::{InvalidTriangle, Triangle};
 pub use radiation::{AddedMass, AddedMassError, FrequencyLimit, solve_added_mass};
 

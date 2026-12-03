@@ -3,7 +3,7 @@
 use std::io::{self, BufRead, Write};
 use std::str::FromStr;
 
-use crate::{AddedMass, FrequencyLimit, Point, Triangle};
+use crate::{AddedMass, FrequencyLimit, FrequencySolution, Point, Triangle};
 
 /// A low-order WAMIT geometry after expansion of the symmetry planes.
 #[derive(Debug)]
@@ -155,13 +155,7 @@ pub fn write_added_mass_limit(
     added_mass: &AddedMass,
     reference_length: f64,
 ) -> io::Result<()> {
-    let scales = [3, 4, 5].map(|power| added_mass.density() * reference_length.powi(power));
-    if reference_length <= 0.0 || scales.iter().any(|x| !x.is_finite() || *x <= 0.0) {
-        return Err(io::Error::new(
-            io::ErrorKind::InvalidInput,
-            "reference length must give finite positive WAMIT normalization scales",
-        ));
-    }
+    let scales = wamit_scales(added_mass.density(), reference_length)?;
     let period = match added_mass.limit() {
         FrequencyLimit::Zero => -1,
         FrequencyLimit::Infinite => 0,
@@ -184,6 +178,56 @@ pub fn write_added_mass_limit(
         }
     }
     Ok(())
+}
+
+/// Write one positive-frequency block of a WAMIT Option 1 (`.1`) file.
+/// Rows contain period in seconds, the two mode indices, and the
+/// nondimensional added mass and damping.
+pub fn write_radiation(
+    mut output: impl Write,
+    solution: &FrequencySolution,
+    reference_length: f64,
+) -> io::Result<()> {
+    let scales = wamit_scales(solution.density(), reference_length)?;
+    let omega = solution.omega();
+    let period = std::f64::consts::TAU / omega;
+    let rows = std::array::from_fn::<_, 6, _>(|i| {
+        std::array::from_fn::<_, 6, _>(|j| {
+            let scale = scales[usize::from(i >= 3) + usize::from(j >= 3)];
+            [
+                solution.added_mass()[i][j] / scale,
+                (solution.radiation_damping()[i][j] / omega) / scale,
+            ]
+        })
+    });
+    if !period.is_finite() || rows.iter().flatten().flatten().any(|x| !x.is_finite()) {
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidInput,
+            "WAMIT radiation coefficient or period is out of range",
+        ));
+    }
+    for (i, row) in rows.into_iter().enumerate() {
+        for (j, [mass, damping]) in row.into_iter().enumerate() {
+            writeln!(
+                output,
+                "{period:.12e} {:2} {:2} {mass:.12e} {damping:.12e}",
+                i + 1,
+                j + 1
+            )?;
+        }
+    }
+    Ok(())
+}
+
+fn wamit_scales(density: f64, reference_length: f64) -> io::Result<[f64; 3]> {
+    let scales = [3, 4, 5].map(|power| density * reference_length.powi(power));
+    if reference_length <= 0.0 || scales.iter().any(|x| !x.is_finite() || *x <= 0.0) {
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidInput,
+            "reference length must give finite positive WAMIT normalization scales",
+        ));
+    }
+    Ok(scales)
 }
 
 #[cfg(test)]
@@ -209,5 +253,39 @@ mod tests {
                 .iter()
                 .any(|panel| panel.centroid().x < 0.0)
         );
+    }
+
+    #[test]
+    fn exports_finite_frequency_added_mass_and_damping() {
+        use crate::solve_frequency;
+        let south = Point::new(0.0, 0.0, -1.0);
+        let rim = [
+            Point::new(1.0, 0.0, 0.0),
+            Point::new(0.0, 1.0, 0.0),
+            Point::new(-1.0, 0.0, 0.0),
+            Point::new(0.0, -1.0, 0.0),
+        ];
+        let panels = std::array::from_fn::<_, 4, _>(|i| {
+            Triangle::new([south, rim[(i + 1) % 4], rim[i]]).unwrap()
+        });
+        let solution = solve_frequency(&panels, 1.4, 1025.0, 9.81, Point::origin(), None).unwrap();
+        assert!(solution.excitation().is_none());
+        let mut output = Vec::new();
+        write_radiation(&mut output, &solution, 2.0).unwrap();
+        let output = String::from_utf8(output).unwrap();
+        assert_eq!(output.lines().count(), 36);
+        let heave: Vec<f64> = output
+            .lines()
+            .nth(14)
+            .unwrap()
+            .split_ascii_whitespace()
+            .map(|field| field.parse().unwrap())
+            .collect();
+        let scale = 1025.0 * 8.0;
+        assert_eq!(heave[1..3], [3.0, 3.0]);
+        assert!((heave[0] - std::f64::consts::TAU / 1.4).abs() < 1e-12);
+        assert!((heave[3] * scale - solution.added_mass()[2][2]).abs() < 1e-8);
+        assert!((heave[4] * scale * 1.4 - solution.radiation_damping()[2][2]).abs() < 1e-8);
+        assert!(heave[4] > 0.0);
     }
 }
