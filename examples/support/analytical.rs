@@ -1,7 +1,7 @@
 use std::f64::consts::PI;
 
 use nalgebra::{Matrix6, Rotation3, Vector3, Vector6};
-use swell::{AddedMassError, FrequencyLimit, Point, Triangle, solve_added_mass};
+use wavebody::{AddedMassError, FrequencyLimit, Point, Triangle, solve_added_mass};
 
 pub const DENSITY: f64 = 1025.0;
 const MODES: [(FrequencyLimit, [usize; 3]); 2] = [

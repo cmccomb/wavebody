@@ -1,6 +1,6 @@
 use std::f64::consts::PI;
 
-use swell::{FrequencyLimit, Point, solve_added_mass};
+use wavebody::{FrequencyLimit, Point, solve_added_mass};
 
 #[path = "support/mesh.rs"]
 mod mesh;

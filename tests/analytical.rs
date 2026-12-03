@@ -1,6 +1,6 @@
 use std::f64::consts::PI;
 
-use swell::FrequencyLimit;
+use wavebody::FrequencyLimit;
 
 #[path = "../examples/support/analytical.rs"]
 mod analytical;
