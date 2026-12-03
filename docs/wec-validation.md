@@ -76,6 +76,14 @@ complex excitation, and complex heave response were 0.044%, 0.161%,
 the sweep, respectively. The CSV includes both excitation components and
 heave phase at each of the 36 frequencies.
 
+An additional sensitivity check put a Capytaine lid 0.04 m below the
+waterline on the 608-panel cylinder. At the sampled power peak, the lid
+run gives 21.031 W versus 20.998 W from Wavebody. At 5.20 rad/s, heave
+radiation damping changes from 148 N s/m in Wavebody to 234 N s/m in the
+Capytaine lid run. Use the high-frequency tail with care near the
+estimated irregular frequency of 5.204 rad/s. Matched-mesh agreement
+between unregularized solves can conceal this sensitivity.
+
 ## Reproduce
 
 ```sh
