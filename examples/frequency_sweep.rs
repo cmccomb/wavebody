@@ -1,8 +1,8 @@
 use std::fs::File;
 use std::io::{self, BufReader, BufWriter, Write};
 
-use swell::wamit::{read_gdf, write_added_mass_limit, write_radiation};
-use swell::{FrequencyLimit, Point, solve_added_mass, solve_frequency};
+use wavebody::wamit::{read_gdf, write_added_mass_limit, write_radiation};
+use wavebody::{FrequencyLimit, Point, solve_added_mass, solve_frequency};
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     let args = std::env::args().skip(1).collect::<Vec<_>>();
