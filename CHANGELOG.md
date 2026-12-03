@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Solve deep-water radiation and wave excitation at positive frequencies and
+  write WAMIT Option 1 added-mass and damping coefficients.
+- Compare the full radiation matrices with Capytaine and benchmark the
+  regular-wave heave and mean PTO power of a surface-piercing cylinder.
 - Rename the library and command-line tool to `wavebody`.
 - Add analytical checks for three surface-piercing geometries and for a
   rotated ellipsoid evaluated about an offset reference point.

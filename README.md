@@ -8,20 +8,25 @@ the WAMIT text formats provide an interoperability target.
 Requires **Rust 1.89 or newer**. Use a local path dependency for another
 project. See [CHANGELOG.md](CHANGELOG.md) for changes.
 
-## First implementation
+## Deep-water hydrodynamics
 
-`wavebody` computes the 6×6 added-mass matrix of a single rigid body in infinite
-depth at zero and infinite wave frequency. It accepts a triangular wetted
-mesh or a low-order WAMIT `.gdf` file and can write the two limiting blocks of a
-WAMIT Option 1 (`.1`) file. The file contains period, row mode, column mode,
-and nondimensional added mass, with `-1` for infinite period and `0` for zero
-period. A complete wave-response analysis also needs positive-frequency
-radiation and excitation data.
+`wavebody` solves radiation and linear wave excitation for a single rigid
+body in infinite depth. It returns 6×6 added-mass and radiation-damping
+matrices, optional complex excitation, and the two exact added-mass limits.
+It accepts a triangular wetted mesh or a low-order WAMIT `.gdf` file.
 
 ```sh
 cargo run --release --example hemisphere
 cargo run --release -- path/to/hull.gdf 1025 > hull.1
+cargo run --release --example frequency_sweep -- wamit path/to/hull.gdf 1025 0 1.5 2.0 2.5 > radiation.1
 ```
+
+The default CLI writes the two limiting blocks of a WAMIT Option 1 file.
+The frequency sweep example appends added mass and damping at the requested
+angular frequencies in rad/s. Use `csv` in place of `wamit` for dimensional
+coefficients and complex excitation at the heading specified in degrees
+(the `0` above). See the [heaving-cylinder WEC example](docs/wec-validation.md)
+for the matched-solver comparison and power curve.
 
 The CLI takes fluid density in the mass and length units of the geometry.
 Use kg/m³ for geometry in metres. It assumes the GDF datum already puts the
@@ -56,13 +61,17 @@ enforces the normal-velocity boundary condition at triangle centroids. The
 kernel is `-1/(4πr)` plus a reflected image at zero frequency and minus that
 image at infinite frequency. Edge integrals and signed solid angles evaluate
 the Rankine contribution, with a fluid-side jump of `+1/2` in the normal
-derivative. A dense LU factorization solves six right-hand sides per limit.
+derivative. At finite frequency, the complex outgoing-wave term is integrated
+with centroid quadrature after extracting both Rankine contributions. One
+dense LU factorization solves the six radiation modes and, when requested,
+the diffraction problem for one incident heading.
 
 The solver integrates surface potential against each generalized normal
 velocity. Rows correspond to force or moment and columns to prescribed
 motion, both in surge, sway, heave, roll, pitch, yaw order. The Rust API
 returns the dimensional matrix without imposing reciprocity. WAMIT output
 divides by `ρL³`, `ρL⁴`, or `ρL⁵` for translation, mixed, or rotation blocks.
+Positive-frequency damping is divided by an additional factor of `ω`.
 
 ## Validation
 
@@ -73,6 +82,8 @@ zeros, and nonzero translation–rotation coupling. See
 [analytical cases and results](docs/validation.md) for the formulas, error
 definitions, and the two-family mesh convergence study. The study evaluates
 four resolutions per family and exports the individual coefficients as CSV.
+The finite-frequency checks compare the full radiation matrices on a submerged
+ellipsoid and the heave response and power of a cylinder with Capytaine 3.0.0.
 
 ```sh
 cargo test --locked --all-targets
@@ -83,14 +94,11 @@ uv run --python 3.12 --with capytaine==3.0.0 examples/check_capytaine.py target/
 
 ## Next solver milestones
 
-1. Evaluate the outgoing-wave Green function and its gradient at finite
-   frequency in deep water. Compare frequency sweeps of radiation added
-   mass and damping with Capytaine on the existing mesh.
-2. Add incident-wave forcing, diffraction, and Froude–Krylov loads. Extend
-   WAMIT export to the positive-frequency rows of `.1` and to `.3`.
-3. Add Nemoh mesh input, hydrostatic restoring coefficients, and a
-   surface-piercing benchmark. Add finite-depth support after the
-   deep-water reference cases pass.
+1. Export excitation and hydrostatic coefficients for a WEC-Sim model.
+2. Add irregular-frequency treatment for surface-piercing bodies and
+   benchmark across a broader wave band.
+3. Add coupled-body radiation and excitation for a two-body point absorber,
+   then extend the validated range to finite water depth.
 
 ## References
 

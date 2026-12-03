@@ -1,8 +1,9 @@
 //! Linear potential-flow hydrodynamics for a single body in infinite-depth water.
 //!
-//! The solver computes added mass at the two frequency limits from a wetted,
-//! triangular surface mesh. Coordinates are right-handed, with the mean free
-//! surface at z = 0 and positive z up.
+//! The solver computes limiting and finite-frequency added mass, radiation
+//! damping, and first-order wave excitation from a wetted triangular mesh.
+//! Coordinates are right-handed, with the mean free surface at z = 0 and
+//! positive z up.
 //!
 //! ```no_run
 //! # fn main() -> Result<(), Box<dyn std::error::Error>> {
