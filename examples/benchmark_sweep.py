@@ -1,5 +1,7 @@
 """Benchmark fixed-mesh deep-water sweeps with an optional prior Wavebody build."""
 
+# ruff: noqa: E402
+
 import argparse
 import os
 import platform
@@ -101,21 +103,26 @@ def relative_errors(trial, reference, length):
 
 
 def benchmark(label, triangles, frequencies, length, args):
-    print(f"{label}, {len(triangles)} panels, {len(frequencies)} frequencies", flush=True)
+    print(
+        f"{label}, {len(triangles)} panels, {len(frequencies)} frequencies", flush=True
+    )
     with TemporaryDirectory() as directory:
         mesh = Path(directory) / "body.gdf"
         write_sweep_mesh(mesh, triangles)
 
-        def wavebody(binary):
+        def wavebody(binary, *options):
             command = [
                 binary,
+                *options,
                 "csv",
                 mesh,
                 str(RHO),
                 "0",
                 *(repr(float(omega)) for omega in frequencies),
             ]
-            return read_sweep_csv(subprocess.check_output(command, text=True), frequencies)
+            return read_sweep_csv(
+                subprocess.check_output(command, text=True), frequencies
+            )
 
         reference_time, reference = measure(
             lambda: capytaine_sweep(triangles, frequencies), args.repeats
@@ -124,35 +131,69 @@ def benchmark(label, triangles, frequencies, length, args):
         candidate_time, candidate = measure(lambda: wavebody(args.binary), args.repeats)
         print(f"  Wavebody CLI     {candidate_time:.4f} s", flush=True)
         errors = relative_errors(candidate, reference, length)
-        print("  A / B / excitation differences vs. Capytaine:", " / ".join(
-            f"{error:.3%}" for error in errors
-        ), flush=True)
+        print(
+            "  A / B / excitation differences vs. Capytaine:",
+            " / ".join(f"{error:.3%}" for error in errors),
+            flush=True,
+        )
         if max(errors) > 0.015:
             raise RuntimeError("same-mesh coefficient difference exceeds 1.5%")
         if args.baseline:
-            original_time, original = measure(lambda: wavebody(args.baseline), args.repeats)
+            original_time, original = measure(
+                lambda: wavebody(args.baseline), args.repeats
+            )
             print(f"  Baseline CLI     {original_time:.4f} s", flush=True)
-            print(f"  Wavebody speedup {original_time / candidate_time:.2f}×", flush=True)
+            print(
+                f"  Wavebody speedup {original_time / candidate_time:.2f}×", flush=True
+            )
             error = max(relative_errors(candidate, original, length))
             print(f"  Max scaled difference vs. baseline: {error:.3g}", flush=True)
             if error > 1e-11:
-                raise RuntimeError("sweep optimization changed the baseline coefficients")
+                raise RuntimeError(
+                    "sweep optimization changed the baseline coefficients"
+                )
+        if args.tabulated:
+            table_time, table = measure(
+                lambda: wavebody(args.binary, "--tabulated"), args.repeats
+            )
+            print(f"  Tabulated CLI    {table_time:.4f} s", flush=True)
+            error = max(relative_errors(table, candidate, length))
+            print(
+                f"  Max scaled tabulation difference vs. direct: {error:.3g}",
+                flush=True,
+            )
+            if error > 1e-5:
+                raise RuntimeError(
+                    "tabulated sweep differs from direct by more than 1e-5"
+                )
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("binary", type=Path, help="release frequency_sweep executable")
     parser.add_argument("--baseline", type=Path, help="pre-optimization executable")
+    parser.add_argument(
+        "--tabulated", action="store_true", help="also compare interpolation"
+    )
     parser.add_argument("--repeats", type=int, default=3)
     parser.add_argument("--points", type=int, default=6)
     args = parser.parse_args()
     if args.repeats < 1 or args.points < 2:
         parser.error("use at least one repeat and two frequencies")
 
-    print(f"{platform.platform()}, Python {platform.python_version()}, Capytaine {cpt.__version__}")
+    print(
+        f"{platform.platform()}, Python {platform.python_version()}, "
+        f"Capytaine {cpt.__version__}"
+    )
     print(f"One thread, median of {args.repeats} runs after one warm-up", flush=True)
     with threadpool_limits(limits=1):
-        benchmark("Submerged ellipsoid", ellipsoid(3), np.linspace(0.8, 5.6, args.points), 1.2, args)
+        benchmark(
+            "Submerged ellipsoid",
+            ellipsoid(3),
+            np.linspace(0.8, 5.6, args.points),
+            1.2,
+            args,
+        )
         benchmark(
             "Surface-piercing cylinder",
             cylinder(1.0, 0.5, 32, 6, 4),
@@ -160,7 +201,12 @@ def main():
             1.0,
             args,
         )
-        print("Detected native threadpools:", threadpool_info(), flush=True)
+        pools = {
+            pool["internal_api"]: pool["num_threads"] for pool in threadpool_info()
+        }
+        print("Detected native threadpools:", pools, flush=True)
+        if any(count != 1 for count in pools.values()):
+            raise RuntimeError("a detected native threadpool was not single-threaded")
 
 
 if __name__ == "__main__":

@@ -2,7 +2,7 @@ use std::fmt;
 
 use nalgebra::{Complex, DMatrix, Vector3};
 
-use crate::green::wave_term;
+use crate::green::{tabulated_wave_term, wave_term};
 use crate::radiation::{add_fluid_jump, body_modes, rankine_matrices, validate_body};
 use crate::{AddedMassError, Point, Triangle, Vector};
 
@@ -108,7 +108,13 @@ pub fn solve_frequency(
         gravity,
         rotation_center,
     }
-    .solve(omega, k, wave_heading, rankine_matrices(panels, 1.0)?)
+    .solve(
+        omega,
+        k,
+        wave_heading,
+        rankine_matrices(panels, 1.0)?,
+        wave_term,
+    )
 }
 
 /// A fixed deep-water mesh prepared for repeated positive-frequency solves.
@@ -156,6 +162,30 @@ impl<'a> FrequencySweep<'a> {
         omega: f64,
         wave_heading: Option<f64>,
     ) -> Result<FrequencySolution, FrequencyError> {
+        self.solve_with(omega, wave_heading, wave_term)
+    }
+
+    /// Compute radiation and optional excitation using an experimental
+    /// interpolation table for the deep-water wave term.
+    ///
+    /// The process builds the table at first use and reuses it across meshes.
+    /// Interactions outside its domain use direct quadrature. Use [Self::solve]
+    /// to check interpolation sensitivity, especially near irregular
+    /// frequencies where the solve may amplify small kernel errors.
+    pub fn solve_tabulated(
+        &self,
+        omega: f64,
+        wave_heading: Option<f64>,
+    ) -> Result<FrequencySolution, FrequencyError> {
+        self.solve_with(omega, wave_heading, tabulated_wave_term)
+    }
+
+    fn solve_with(
+        &self,
+        omega: f64,
+        wave_heading: Option<f64>,
+        wave_kernel: impl Fn(f64, Point, Point) -> (C, Vector3<C>),
+    ) -> Result<FrequencySolution, FrequencyError> {
         let k = wavenumber(omega, self.body.gravity, wave_heading)?;
         self.body.solve(
             omega,
@@ -165,6 +195,7 @@ impl<'a> FrequencySweep<'a> {
                 self.rankine_potential.map(C::from),
                 self.rankine_derivative.map(C::from),
             ),
+            wave_kernel,
         )
     }
 }
@@ -201,6 +232,7 @@ impl FrequencyBody<'_> {
         k: f64,
         wave_heading: Option<f64>,
         (mut single_layer, mut normal_derivative): (DMatrix<C>, DMatrix<C>),
+        wave_kernel: impl Fn(f64, Point, Point) -> (C, Vector3<C>),
     ) -> Result<FrequencySolution, FrequencyError> {
         let Self {
             panels,
@@ -208,7 +240,13 @@ impl FrequencyBody<'_> {
             gravity,
             rotation_center,
         } = *self;
-        add_wave_influence(panels, k, &mut single_layer, &mut normal_derivative)?;
+        add_wave_influence(
+            panels,
+            k,
+            &mut single_layer,
+            &mut normal_derivative,
+            wave_kernel,
+        )?;
         add_fluid_jump(&mut normal_derivative);
         let (mut velocities, weights) = body_modes::<C>(
             panels,
@@ -278,6 +316,7 @@ fn add_wave_influence(
     k: f64,
     single_layer: &mut DMatrix<C>,
     normal_derivative: &mut DMatrix<C>,
+    wave_kernel: impl Fn(f64, Point, Point) -> (C, Vector3<C>),
 ) -> Result<(), AddedMassError> {
     let mut add = |i, j, value: C, gradient: Vector3<C>, normal: Vector3<C>, area: f64| {
         let potential = single_layer[(i, j)] + value * area;
@@ -300,7 +339,7 @@ fn add_wave_influence(
         let field = target.centroid();
         let normal = target.normal().map(C::from);
         for (j, source) in panels[..=i].iter().enumerate() {
-            let (value, gradient) = wave_term(k, field, source.centroid());
+            let (value, gradient) = wave_kernel(k, field, source.centroid());
             add(i, j, value, gradient, normal, source.area())?;
             if i != j {
                 // The centroid kernel depends on horizontal distance and
@@ -340,7 +379,7 @@ mod tests {
         let k = 1.7;
         let mut potential = DMatrix::zeros(panels.len(), panels.len());
         let mut derivative = potential.clone();
-        add_wave_influence(&panels, k, &mut potential, &mut derivative).unwrap();
+        add_wave_influence(&panels, k, &mut potential, &mut derivative, wave_term).unwrap();
         for (i, target) in panels.iter().enumerate() {
             for (j, source) in panels.iter().enumerate() {
                 let (value, gradient) = wave_term(k, target.centroid(), source.centroid());

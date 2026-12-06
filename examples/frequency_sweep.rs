@@ -6,9 +6,10 @@ use wavebody::{FrequencyLimit, FrequencySweep, Point, solve_added_mass, solve_fr
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     let args = std::env::args().skip(1).collect::<Vec<_>>();
-    let [format, mesh, density, heading, frequencies @ ..] = args.as_slice() else {
+    let tabulated = args.first().is_some_and(|arg| arg == "--tabulated");
+    let [format, mesh, density, heading, frequencies @ ..] = &args[usize::from(tabulated)..] else {
         return Err(
-            "usage: frequency_sweep <csv|wamit> <geometry.gdf> <density> <heading-deg> <omega>…"
+            "usage: frequency_sweep [--tabulated] <csv|wamit> <geometry.gdf> <density> <heading-deg> <omega>…"
                 .into(),
         );
     };
@@ -36,7 +37,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     }
 
     let wave_heading = (format == "csv").then_some(heading);
-    let sweep = (frequencies.len() > 1)
+    let sweep = (frequencies.len() > 1 || tabulated)
         .then(|| {
             FrequencySweep::new(
                 &geometry.triangles,
@@ -48,6 +49,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         .transpose()?;
     for omega in frequencies {
         let result = match &sweep {
+            Some(sweep) if tabulated => sweep.solve_tabulated(omega, wave_heading),
             Some(sweep) => sweep.solve(omega, wave_heading),
             None => solve_frequency(
                 &geometry.triangles,

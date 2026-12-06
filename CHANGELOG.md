@@ -4,6 +4,8 @@
 
 - Reuse frequency-independent panel integrals across a fixed-mesh frequency
   sweep and evaluate the deep-water wave kernel once per centroid pair.
+- Add an opt-in tabulated wave term and a fixed-mesh sweep benchmark against
+  Capytaine.
 
 - Solve deep-water radiation and wave excitation at positive frequencies and
   write WAMIT Option 1 added-mass and damping coefficients.

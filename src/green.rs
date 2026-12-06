@@ -3,6 +3,9 @@ use std::f64::consts::PI;
 use nalgebra::{Complex, Vector3};
 
 use crate::Point;
+pub(crate) use table::tabulated_wave_term;
+
+mod table;
 
 type C = Complex<f64>;
 
@@ -32,6 +35,15 @@ const SERIES_RECIPROCALS: [f64; 144] = {
 /// exp(-i omega t) and G = -1/(4 pi r) for the direct Rankine term.
 /// Returns the potential and its field-point gradient.
 pub(crate) fn wave_term(k: f64, field: Point, source: Point) -> (C, Vector3<C>) {
+    evaluate_wave_term(k, field, source, angular_integrals)
+}
+
+fn evaluate_wave_term(
+    k: f64,
+    field: Point,
+    source: Point,
+    integrate: impl FnOnce(f64, f64) -> (C, C),
+) -> (C, Vector3<C>) {
     let x = field.x - source.x;
     let y = field.y - source.y;
     let depth = -(field.z + source.z);
@@ -51,7 +63,7 @@ pub(crate) fn wave_term(k: f64, field: Point, source: Point) -> (C, Vector3<C>) 
     // contributes i*pi*exp(-a)*J0(b). Extract the logarithm and integrate
     // it exactly so near-waterline interactions are better resolved.
     let magnitude = a.hypot(b);
-    let (integral, derivative) = angular_integrals(a, b);
+    let (integral, derivative) = integrate(a, b);
     let integral = integral - ((a + magnitude) * 0.5).ln();
     let derivative = derivative - (b / magnitude) / (a + magnitude);
 
