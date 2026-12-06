@@ -1,9 +1,9 @@
 use std::fmt;
 
-use nalgebra::Complex;
+use nalgebra::{Complex, DMatrix, Vector3};
 
 use crate::green::wave_term;
-use crate::radiation::{body_modes, influence_matrices, validate_body};
+use crate::radiation::{add_fluid_jump, body_modes, rankine_matrices, validate_body};
 use crate::{AddedMassError, Point, Triangle, Vector};
 
 type C = Complex<f64>;
@@ -99,9 +99,91 @@ pub fn solve_frequency(
     rotation_center: Point,
     wave_heading: Option<f64>,
 ) -> Result<FrequencySolution, FrequencyError> {
+    validate_gravity(gravity)?;
+    let k = wavenumber(omega, gravity, wave_heading)?;
+    validate_body(panels, density, rotation_center)?;
+    FrequencyBody {
+        panels,
+        density,
+        gravity,
+        rotation_center,
+    }
+    .solve(omega, k, wave_heading, rankine_matrices(panels, 1.0)?)
+}
+
+/// A fixed deep-water mesh prepared for repeated positive-frequency solves.
+///
+/// Stores two real panels-by-panels matrices so the direct and reflected
+/// Rankine panel integrals are computed only once. Each solve still builds
+/// and factors its own complex system. Use [solve_frequency] for a single
+/// frequency to avoid keeping the extra matrices in memory.
+pub struct FrequencySweep<'a> {
+    body: FrequencyBody<'a>,
+    rankine_potential: DMatrix<f64>,
+    rankine_derivative: DMatrix<f64>,
+}
+
+impl<'a> FrequencySweep<'a> {
+    /// Prepare the wetted mesh, fluid properties, and moment reference point.
+    ///
+    /// Geometry and units follow [solve_frequency].
+    pub fn new(
+        panels: &'a [Triangle],
+        density: f64,
+        gravity: f64,
+        rotation_center: Point,
+    ) -> Result<Self, FrequencyError> {
+        validate_gravity(gravity)?;
+        validate_body(panels, density, rotation_center)?;
+        let (rankine_potential, rankine_derivative) = rankine_matrices(panels, 1.0)?;
+        Ok(Self {
+            body: FrequencyBody {
+                panels,
+                density,
+                gravity,
+                rotation_center,
+            },
+            rankine_potential,
+            rankine_derivative,
+        })
+    }
+
+    /// Compute radiation and optional excitation using the prepared geometry.
+    ///
+    /// Frequency and heading use the same conventions as [solve_frequency].
+    pub fn solve(
+        &self,
+        omega: f64,
+        wave_heading: Option<f64>,
+    ) -> Result<FrequencySolution, FrequencyError> {
+        let k = wavenumber(omega, self.body.gravity, wave_heading)?;
+        self.body.solve(
+            omega,
+            k,
+            wave_heading,
+            (
+                self.rankine_potential.map(C::from),
+                self.rankine_derivative.map(C::from),
+            ),
+        )
+    }
+}
+
+struct FrequencyBody<'a> {
+    panels: &'a [Triangle],
+    density: f64,
+    gravity: f64,
+    rotation_center: Point,
+}
+
+fn validate_gravity(gravity: f64) -> Result<(), FrequencyError> {
     if !gravity.is_finite() || gravity <= 0.0 {
         return Err(FrequencyError::InvalidGravity);
     }
+    Ok(())
+}
+
+fn wavenumber(omega: f64, gravity: f64, wave_heading: Option<f64>) -> Result<f64, FrequencyError> {
     let k = (omega / gravity) * omega;
     if omega <= 0.0 || k <= 0.0 || !k.is_finite() {
         return Err(FrequencyError::InvalidFrequency);
@@ -109,72 +191,181 @@ pub fn solve_frequency(
     if wave_heading.is_some_and(|heading| !heading.is_finite()) {
         return Err(FrequencyError::InvalidHeading);
     }
-    validate_body(panels, density, rotation_center)?;
+    Ok(k)
+}
 
-    let (single_layer, normal_derivative) =
-        influence_matrices(panels, 1.0, |field, normal, source| {
-            let (value, gradient) = wave_term(k, field, source.centroid());
-            let area = source.area();
-            (value * area, gradient.dot(&normal.map(C::from)) * area)
-        })?;
-    let (mut velocities, weights) = body_modes::<C>(
-        panels,
-        density,
-        rotation_center,
-        6 + usize::from(wave_heading.is_some()),
-    );
+impl FrequencyBody<'_> {
+    fn solve(
+        &self,
+        omega: f64,
+        k: f64,
+        wave_heading: Option<f64>,
+        (mut single_layer, mut normal_derivative): (DMatrix<C>, DMatrix<C>),
+    ) -> Result<FrequencySolution, FrequencyError> {
+        let Self {
+            panels,
+            density,
+            gravity,
+            rotation_center,
+        } = *self;
+        add_wave_influence(panels, k, &mut single_layer, &mut normal_derivative)?;
+        add_fluid_jump(&mut normal_derivative);
+        let (mut velocities, weights) = body_modes::<C>(
+            panels,
+            density,
+            rotation_center,
+            6 + usize::from(wave_heading.is_some()),
+        );
 
-    // Use an incident potential normalized by -i*g/omega so the same
-    // dimensionless solution directly supplies the normalized pressure.
-    let incident = wave_heading.map(|heading| {
-        let (sin, cos) = heading.sin_cos();
-        let direction = Vector::new(cos, sin, 0.0);
-        panels
+        // Use an incident potential normalized by -i*g/omega so the same
+        // dimensionless solution directly supplies the normalized pressure.
+        let incident = wave_heading.map(|heading| {
+            let (sin, cos) = heading.sin_cos();
+            let direction = Vector::new(cos, sin, 0.0);
+            panels
+                .iter()
+                .enumerate()
+                .map(|(i, panel)| {
+                    let field = panel.centroid();
+                    let normal = panel.normal();
+                    let potential = C::new(k * field.z, k * direction.dot(&field.coords)).exp();
+                    velocities[(i, 6)] = -k * potential * C::new(normal.z, direction.dot(&normal));
+                    potential
+                })
+                .collect::<Vec<_>>()
+        });
+
+        let sources = normal_derivative
+            .lu()
+            .solve(&velocities)
+            .ok_or(AddedMassError::SingularSystem)?;
+        let mut potential = single_layer * sources;
+        if let Some(incident) = incident {
+            for (i, value) in incident.into_iter().enumerate() {
+                potential[(i, 6)] = gravity * (potential[(i, 6)] + value);
+            }
+        }
+        let loads = weights * potential;
+        let added_mass = std::array::from_fn(|i| std::array::from_fn(|j| loads[(i, j)].re));
+        let radiation_damping =
+            std::array::from_fn(|i| std::array::from_fn(|j| omega * loads[(i, j)].im));
+        let excitation = wave_heading.map(|_| std::array::from_fn(|i| loads[(i, 6)]));
+        if !added_mass
             .iter()
-            .enumerate()
-            .map(|(i, panel)| {
-                let field = panel.centroid();
-                let normal = panel.normal();
-                let potential = C::new(k * field.z, k * direction.dot(&field.coords)).exp();
-                velocities[(i, 6)] = -k * potential * C::new(normal.z, direction.dot(&normal));
-                potential
+            .flatten()
+            .chain(radiation_damping.iter().flatten())
+            .all(|x| x.is_finite())
+            || excitation.is_some_and(|values| {
+                values
+                    .iter()
+                    .any(|x| !x.re.is_finite() || !x.im.is_finite())
             })
-            .collect::<Vec<_>>()
-    });
+        {
+            return Err(AddedMassError::NonFiniteResult.into());
+        }
+        Ok(FrequencySolution {
+            omega,
+            density,
+            added_mass,
+            radiation_damping,
+            excitation,
+        })
+    }
+}
 
-    let sources = normal_derivative
-        .lu()
-        .solve(&velocities)
-        .ok_or(AddedMassError::SingularSystem)?;
-    let mut potential = single_layer * sources;
-    if let Some(incident) = incident {
-        for (i, value) in incident.into_iter().enumerate() {
-            potential[(i, 6)] = gravity * (potential[(i, 6)] + value);
+fn add_wave_influence(
+    panels: &[Triangle],
+    k: f64,
+    single_layer: &mut DMatrix<C>,
+    normal_derivative: &mut DMatrix<C>,
+) -> Result<(), AddedMassError> {
+    let mut add = |i, j, value: C, gradient: Vector3<C>, normal: Vector3<C>, area: f64| {
+        let potential = single_layer[(i, j)] + value * area;
+        let derivative = normal_derivative[(i, j)] + gradient.dot(&normal) * area;
+        if !potential.re.is_finite()
+            || !potential.im.is_finite()
+            || !derivative.re.is_finite()
+            || !derivative.im.is_finite()
+        {
+            return Err(AddedMassError::InvalidInfluence {
+                target: i,
+                source: j,
+            });
+        }
+        single_layer[(i, j)] = potential;
+        normal_derivative[(i, j)] = derivative;
+        Ok(())
+    };
+    for (i, target) in panels.iter().enumerate() {
+        let field = target.centroid();
+        let normal = target.normal().map(C::from);
+        for (j, source) in panels[..=i].iter().enumerate() {
+            let (value, gradient) = wave_term(k, field, source.centroid());
+            add(i, j, value, gradient, normal, source.area())?;
+            if i != j {
+                // The centroid kernel depends on horizontal distance and
+                // summed depth. Swapping the points reverses only its
+                // horizontal gradient. Panel areas and normals stay directed.
+                let reversed = Vector3::new(-gradient.x, -gradient.y, gradient.z);
+                add(
+                    j,
+                    i,
+                    value,
+                    reversed,
+                    source.normal().map(C::from),
+                    target.area(),
+                )?;
+            }
         }
     }
-    let loads = weights * potential;
-    let added_mass = std::array::from_fn(|i| std::array::from_fn(|j| loads[(i, j)].re));
-    let radiation_damping =
-        std::array::from_fn(|i| std::array::from_fn(|j| omega * loads[(i, j)].im));
-    let excitation = wave_heading.map(|_| std::array::from_fn(|i| loads[(i, 6)]));
-    if !added_mass
-        .iter()
-        .flatten()
-        .chain(radiation_damping.iter().flatten())
-        .all(|x| x.is_finite())
-        || excitation.is_some_and(|values| {
-            values
-                .iter()
-                .any(|x| !x.re.is_finite() || !x.im.is_finite())
-        })
-    {
-        return Err(AddedMassError::NonFiniteResult.into());
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn tetrahedron() -> [Triangle; 4] {
+        let a = Point::new(0.1, 0.1, -1.0);
+        let b = Point::new(1.1, 0.1, -1.0);
+        let c = Point::new(0.1, 0.7, -1.0);
+        let d = Point::new(0.1, 0.1, -0.2);
+        [[a, c, b], [a, b, d], [a, d, c], [b, c, d]]
+            .map(|vertices| Triangle::new(vertices).unwrap())
     }
-    Ok(FrequencySolution {
-        omega,
-        density,
-        added_mass,
-        radiation_damping,
-        excitation,
-    })
+
+    #[test]
+    fn reuses_wave_kernel_with_directed_panel_weights() {
+        let panels = tetrahedron();
+        let k = 1.7;
+        let mut potential = DMatrix::zeros(panels.len(), panels.len());
+        let mut derivative = potential.clone();
+        add_wave_influence(&panels, k, &mut potential, &mut derivative).unwrap();
+        for (i, target) in panels.iter().enumerate() {
+            for (j, source) in panels.iter().enumerate() {
+                let (value, gradient) = wave_term(k, target.centroid(), source.centroid());
+                let directed = gradient.dot(&target.normal().map(C::from)) * source.area();
+                assert!((potential[(i, j)] - value * source.area()).norm() < 1e-14);
+                assert!((derivative[(i, j)] - directed).norm() < 1e-14);
+            }
+        }
+    }
+
+    #[test]
+    fn prepared_solve_matches_single_frequency_and_survives_an_invalid_entry() {
+        let panels = tetrahedron();
+        let center = Point::new(0.2, -0.3, -0.7);
+        let sweep = FrequencySweep::new(&panels, 1025.0, 9.81, center).unwrap();
+        assert_eq!(
+            sweep.solve(f64::NAN, None).unwrap_err(),
+            FrequencyError::InvalidFrequency
+        );
+        for (omega, heading) in [(0.8, None), (2.5, Some(0.7)), (0.8, Some(-0.2))] {
+            let prepared = sweep.solve(omega, heading).unwrap();
+            let single = solve_frequency(&panels, omega, 1025.0, 9.81, center, heading).unwrap();
+            assert_eq!(prepared.added_mass(), single.added_mass());
+            assert_eq!(prepared.radiation_damping(), single.radiation_damping());
+            assert_eq!(prepared.excitation(), single.excitation());
+        }
+    }
 }

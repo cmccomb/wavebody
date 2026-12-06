@@ -28,6 +28,12 @@ coefficients and complex excitation at the heading specified in degrees
 (the `0` above). See the [heaving-cylinder WEC example](docs/wec-validation.md)
 for the matched-solver comparison and power curve.
 
+For repeated positive-frequency solves, prepare the wetted mesh once with
+`FrequencySweep::new` and call `solve(omega, heading)` for each sample. The
+frequency sweep example uses this path for multi-frequency requests. The
+prepared sweep stores two real influence matrices, about `16 N²` bytes
+for `N` panels, in addition to the working matrices for a solve.
+
 The CLI takes fluid density in the mass and length units of the geometry.
 Use kg/m³ for geometry in metres. It assumes the GDF datum already puts the
 mean free surface at `z = 0` and uses the GDF origin as the rotation center.

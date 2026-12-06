@@ -58,13 +58,25 @@ def cylinder(radius, draft, azimuth_count, radial_count, vertical_count):
     return np.asarray(panels)
 
 
+def write_sweep_mesh(mesh, triangles):
+    with mesh.open("w") as stream:
+        stream.write(f"Validation mesh\n1.0 {GRAVITY}\n0 0\n{len(triangles)}\n")
+        panels = triangles[:, [0, 1, 2, 2], :].reshape(-1, 3)
+        np.savetxt(stream, panels, fmt="%.17g")
+
+
+def read_sweep_csv(output, frequencies):
+    data = np.loadtxt(output.splitlines()[1:], delimiter=",").reshape(
+        len(frequencies), 6, 6, 7
+    )
+    assert np.allclose(data[:, 0, 0, 0], frequencies, atol=0, rtol=1e-14)
+    return data[..., 3], data[..., 4], data[:, :, 0, 5] + 1j * data[:, :, 0, 6]
+
+
 def rust_coefficients(binary, triangles, frequencies):
     with tempfile.TemporaryDirectory() as directory:
         mesh = Path(directory) / "body.gdf"
-        with mesh.open("w") as stream:
-            stream.write(f"Validation mesh\n1.0 {GRAVITY}\n0 0\n{len(triangles)}\n")
-            for a, b, c in triangles:
-                np.savetxt(stream, [a, b, c, c], fmt="%.17g")
+        write_sweep_mesh(mesh, triangles)
         command = [
             binary,
             "csv",
@@ -73,19 +85,21 @@ def rust_coefficients(binary, triangles, frequencies):
             "0",
             *(repr(float(w)) for w in frequencies),
         ]
-        lines = subprocess.check_output(command, text=True).splitlines()[1:]
-    data = np.loadtxt(lines, delimiter=",").reshape(len(frequencies), 6, 6, 7)
-    assert np.allclose(data[:, 0, 0, 0], frequencies, atol=0, rtol=1e-14)
-    return data[..., 3], data[..., 4], data[:, :, 0, 5] + 1j * data[:, :, 0, 6]
+        output = subprocess.check_output(command, text=True)
+    return read_sweep_csv(output, frequencies)
 
 
-def capytaine_coefficients(triangles, frequencies, radiating, excitation):
+def capytaine_body(triangles):
     vertices, indices = np.unique(triangles.reshape(-1, 3), axis=0, return_inverse=True)
     mesh = cpt.Mesh(vertices=vertices, faces=indices.reshape(-1, 3))
     assert mesh.nb_faces == len(triangles)
-    body = cpt.FloatingBody(
+    return cpt.FloatingBody(
         mesh=mesh, dofs=cpt.rigid_body_dofs(rotation_center=[0, 0, 0])
     )
+
+
+def capytaine_coefficients(triangles, frequencies, radiating, excitation):
+    body = capytaine_body(triangles)
     solver = cpt.BEMSolver(method="indirect")
     mass = np.full((len(frequencies), 6, 6), np.nan)
     damping = mass.copy()

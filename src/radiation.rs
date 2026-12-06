@@ -94,8 +94,9 @@ pub fn solve_added_mass(
     rotation_center: Point,
 ) -> Result<AddedMass, AddedMassError> {
     validate_body(panels, density, rotation_center)?;
-    let (single_layer, normal_derivative) =
-        influence_matrices::<f64>(panels, limit.image_sign(), |_, _, _| (0.0, 0.0))?;
+    let (single_layer, mut normal_derivative) =
+        rankine_matrices::<f64>(panels, limit.image_sign())?;
+    add_fluid_jump(&mut normal_derivative);
     let (velocities, force_weights) = body_modes(panels, density, rotation_center, 6);
     let sources = normal_derivative
         .lu()
@@ -162,40 +163,45 @@ pub(crate) fn body_modes<T: ComplexField<RealField = f64> + Copy>(
     (velocities, force_weights)
 }
 
-pub(crate) fn influence_matrices<T: ComplexField<RealField = f64> + Copy>(
+pub(crate) fn rankine_matrices<T: ComplexField<RealField = f64> + Copy>(
     panels: &[Triangle],
     image_sign: f64,
-    correction: impl Fn(Point, Vector, &Triangle) -> (T, T),
 ) -> Result<(DMatrix<T>, DMatrix<T>), AddedMassError> {
     let count = panels.len();
     let mut single_layer = DMatrix::zeros(count, count);
     let mut normal_derivative = DMatrix::zeros(count, count);
 
-    for (i, target) in panels.iter().enumerate() {
-        let field = target.centroid();
-        let normal = target.normal();
-        // Reflect the field normal as well as the field point for the image derivative.
-        let image_field = Point::new(field.x, field.y, -field.z);
-        let image_normal = Vector::new(normal.x, normal.y, -normal.z);
-        for (j, source) in panels.iter().enumerate() {
+    // nalgebra stores each source column contiguously.
+    for (j, source) in panels.iter().enumerate() {
+        for (i, target) in panels.iter().enumerate() {
+            let field = target.centroid();
+            let normal = target.normal();
+            // Reflect the field normal as well as the field point for the image derivative.
+            let image_field = Point::new(field.x, field.y, -field.z);
+            let image_normal = Vector::new(normal.x, normal.y, -normal.z);
             let (direct, direct_gradient) = source.rankine(field, i == j);
             let (image, image_gradient) = source.rankine(image_field, false);
-            let (wave, wave_derivative) = correction(field, normal, source);
-            let potential = T::from_real(direct + image_sign * image) + wave;
-            let derivative = T::from_real(
-                direct_gradient.dot(&normal) + image_sign * image_gradient.dot(&image_normal),
-            ) + wave_derivative;
+            let potential = direct + image_sign * image;
+            let derivative =
+                direct_gradient.dot(&normal) + image_sign * image_gradient.dot(&image_normal);
             if !potential.is_finite() || !derivative.is_finite() {
                 return Err(AddedMassError::InvalidInfluence {
                     target: i,
                     source: j,
                 });
             }
-            single_layer[(i, j)] = potential;
-            normal_derivative[(i, j)] = derivative;
+            single_layer[(i, j)] = T::from_real(potential);
+            normal_derivative[(i, j)] = T::from_real(derivative);
         }
-        // Fluid-side jump for G = -1/(4 pi r) and normals into the fluid.
-        normal_derivative[(i, i)] += T::from_real(0.5);
     }
     Ok((single_layer, normal_derivative))
+}
+
+pub(crate) fn add_fluid_jump<T: ComplexField<RealField = f64> + Copy>(
+    normal_derivative: &mut DMatrix<T>,
+) {
+    // Fluid-side jump for G = -1/(4 pi r) and normals into the fluid.
+    for i in 0..normal_derivative.nrows() {
+        normal_derivative[(i, i)] += T::from_real(0.5);
+    }
 }

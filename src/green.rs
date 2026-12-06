@@ -18,6 +18,16 @@ const GAUSS: [(f64, f64); 8] = [
     (0.989_400_934_991_649_9, 0.027_152_459_411_754_09),
 ];
 
+const SERIES_RECIPROCALS: [f64; 144] = {
+    let mut reciprocals = [0.0; 144];
+    let mut index = 0;
+    while index < reciprocals.len() {
+        reciprocals[index] = 1.0 / ((index + 1) as f64);
+        index += 1;
+    }
+    reciprocals
+};
+
 /// The deep-water wave term after extracting both Rankine terms, with
 /// exp(-i omega t) and G = -1/(4 pi r) for the direct Rankine term.
 /// Returns the potential and its field-point gradient.
@@ -78,9 +88,10 @@ fn angular_integrals(a: f64, b: f64) -> (C, C) {
                 let (sin, cos) = phase.sin_cos();
                 let w = C::new(a, -phase);
                 let phasor = C::new(cos, sin);
-                let pv = scaled_principal_value(w, phasor * depth_exp);
+                let log_norm = w.norm().ln();
+                let pv = scaled_principal_value(w, log_norm, phasor * depth_exp);
                 let weight = weight * ((2.0 / PI) * half_width);
-                integral += weight * C::new(pv.re + w.norm().ln(), pole_scale * cos);
+                integral += weight * C::new(pv.re + log_norm, pole_scale * cos);
                 derivative -= weight * cos_theta * C::new(pv.im, pole_scale * sin);
             }
         }
@@ -90,17 +101,18 @@ fn angular_integrals(a: f64, b: f64) -> (C, C) {
     (integral, derivative)
 }
 
-fn scaled_principal_value(w: C, exp_minus_w: C) -> C {
-    if w.norm() < 14.0 || (w.re < 40.0 && -w.im <= 0.75 * w.re) {
+fn scaled_principal_value(w: C, log_norm: f64, exp_minus_w: C) -> C {
+    if w.norm_sqr() < 14.0 * 14.0 || (w.re < 40.0 && -w.im <= 0.75 * w.re) {
         // Ei(w) = Euler's constant + log(w) + sum w^n / (n n!).
-        let mut sum = w.ln() + 0.577_215_664_901_532_9;
+        let mut sum = C::new(log_norm + 0.577_215_664_901_532_9, w.arg());
         let mut term = C::ONE;
-        for n in 1..=144 {
-            let n = f64::from(n);
-            term *= w / n;
-            let contribution = term / n;
+        for reciprocal in SERIES_RECIPROCALS {
+            term *= w * reciprocal;
+            let contribution = term * reciprocal;
             sum += contribution;
-            if contribution.norm() < 2e-16 * sum.norm().max(1.0) {
+            // This branch bounds |w| below 50, so squared magnitudes
+            // stay finite and avoid a hypot on each series term.
+            if contribution.norm_sqr() < 4e-32 * sum.norm_sqr().max(1.0) {
                 break;
             }
         }

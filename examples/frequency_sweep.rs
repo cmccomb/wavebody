@@ -2,7 +2,7 @@ use std::fs::File;
 use std::io::{self, BufReader, BufWriter, Write};
 
 use wavebody::wamit::{read_gdf, write_added_mass_limit, write_radiation};
-use wavebody::{FrequencyLimit, Point, solve_added_mass, solve_frequency};
+use wavebody::{FrequencyLimit, FrequencySweep, Point, solve_added_mass, solve_frequency};
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     let args = std::env::args().skip(1).collect::<Vec<_>>();
@@ -35,15 +35,29 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         )?;
     }
 
+    let wave_heading = (format == "csv").then_some(heading);
+    let sweep = (frequencies.len() > 1)
+        .then(|| {
+            FrequencySweep::new(
+                &geometry.triangles,
+                density,
+                geometry.gravity,
+                Point::origin(),
+            )
+        })
+        .transpose()?;
     for omega in frequencies {
-        let result = solve_frequency(
-            &geometry.triangles,
-            omega,
-            density,
-            geometry.gravity,
-            Point::origin(),
-            (format == "csv").then_some(heading),
-        )?;
+        let result = match &sweep {
+            Some(sweep) => sweep.solve(omega, wave_heading),
+            None => solve_frequency(
+                &geometry.triangles,
+                omega,
+                density,
+                geometry.gravity,
+                Point::origin(),
+                wave_heading,
+            ),
+        }?;
         if let Some(excitation) = result.excitation() {
             for (i, force) in excitation.iter().enumerate() {
                 for j in 0..6 {
