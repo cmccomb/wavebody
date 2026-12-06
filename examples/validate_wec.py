@@ -73,11 +73,13 @@ def read_sweep_csv(output, frequencies):
     return data[..., 3], data[..., 4], data[:, :, 0, 5] + 1j * data[:, :, 0, 6]
 
 
-def rust_coefficients(binary, triangles, frequencies, *, lid=None):
+def rust_coefficients(binary, triangles, frequencies, *, lid=None, tabulated=False):
     with tempfile.TemporaryDirectory() as directory:
         mesh = Path(directory) / "body.gdf"
         write_sweep_mesh(mesh, triangles)
         command = [binary]
+        if tabulated:
+            command.append("--tabulated")
         if lid is not None:
             lid_mesh = Path(directory) / "lid.gdf"
             write_sweep_mesh(lid_mesh, lid)

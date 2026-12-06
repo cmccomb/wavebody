@@ -156,3 +156,12 @@ The script writes `cylinder-lid-validation.csv` with the complex heave
 excitation and response, radiation coefficients, and absorbed power. The
 figure `cylinder-lid-validation.png` shows the full power band and the
 local effect of the lid on radiation damping.
+
+The reference Wavebody sweep uses direct quadrature. Add `--tabulated` and
+choose a separate output directory to compare the experimental
+[tabulated wave kernel](sweep-performance.md) against the same Capytaine
+cases. The CSV records which Wavebody path produced the results. In the
+fine case, tabulation changed damping by at most 0.00041% and power by at
+most 0.00010% using the same normalization against direct Wavebody.
+The largest change across all four lidded cases was 0.0022% in damping
+for the 0.02 m lid depth.

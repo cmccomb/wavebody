@@ -43,6 +43,11 @@ frequency sweep example uses this path for multi-frequency requests. The
 prepared sweep stores two real influence matrices, about `16 N²` bytes
 for `N` panels, in addition to the working matrices for a solve.
 
+`FrequencySweep::solve_tabulated` and the example's `--tabulated` flag
+enable experimental interpolation of the deep-water wave term. See
+[frequency sweep performance](docs/sweep-performance.md) for timings,
+coefficient differences, and the benchmark command.
+
 The CLI takes fluid density in the mass and length units of the geometry.
 Use kg/m³ for geometry in metres. It assumes the GDF datum already puts the
 mean free surface at `z = 0` and uses the GDF origin as the rotation center.

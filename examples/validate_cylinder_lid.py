@@ -90,7 +90,7 @@ def format_errors(errors):
     )
 
 
-def run(binary, destination):
+def run(binary, destination, *, tabulated=False):
     results = {}
     for label, hull, lid, frequencies in cases():
         count = len(lid) if lid is not None else 0
@@ -113,6 +113,7 @@ def run(binary, destination):
                 hull,
                 frequencies,
                 lid=lid,
+                tabulated=tabulated,
             ),
         )
         if lid is not None:
@@ -141,11 +142,12 @@ def run(binary, destination):
             f"{label} versus fine Wavebody: {format_errors(normalized_errors(values, fine_subset))}"
         )
 
-    write_csv(results, destination / "cylinder-lid-validation.csv")
-    plot(results, destination / "cylinder-lid-validation.png")
+    solver_name = "Wavebody (tabulated)" if tabulated else "Wavebody"
+    write_csv(results, destination / "cylinder-lid-validation.csv", solver_name)
+    plot(results, destination / "cylinder-lid-validation.png", solver_name)
 
 
-def write_csv(results, path):
+def write_csv(results, path, solver_name):
     with path.open("w", newline="") as stream:
         writer = csv.writer(stream)
         writer.writerow(
@@ -166,7 +168,7 @@ def write_csv(results, path):
             ]
         )
         for label, (hull, lid, depth, grid, actual, reference) in results.items():
-            for solver, data in (("Wavebody", actual), ("Capytaine", reference)):
+            for solver, data in ((solver_name, actual), ("Capytaine", reference)):
                 for omega, a, b, f, x, power in zip(grid, *data):
                     writer.writerow(
                         [
@@ -187,7 +189,7 @@ def write_csv(results, path):
                     )
 
 
-def plot(results, path):
+def plot(results, path, solver_name):
     import matplotlib
 
     matplotlib.use("Agg")
@@ -200,7 +202,7 @@ def plot(results, path):
     near = np.isin(grid, NEAR_IRREGULAR)
     _, _, _, no_lid_grid, no_lid, _ = results["no-lid"]
     for label, series, color, style, width in [
-        ("Wavebody", actual, "#17539a", "-", 2.2),
+        (solver_name, actual, "#17539a", "-", 2.2),
         ("Capytaine", reference, "#28292b", "--", 1.5),
     ]:
         power.plot(grid, series[-1], style, color=color, linewidth=width, label=label)
@@ -212,7 +214,9 @@ def plot(results, path):
             linewidth=width,
             label=f"{label}, with lid",
         )
-    damping.plot(no_lid_grid, no_lid[1], ":", color="#a74d33", label="Wavebody, no lid")
+    damping.plot(
+        no_lid_grid, no_lid[1], ":", color="#a74d33", label=f"{solver_name}, no lid"
+    )
     damping.axvline(IRREGULAR_FREQUENCY, color="#777777", linewidth=0.9, alpha=0.65)
     damping.text(
         IRREGULAR_FREQUENCY - 0.008,
@@ -240,6 +244,9 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("binary", type=Path)
     parser.add_argument("output_directory", type=Path)
+    parser.add_argument(
+        "--tabulated", action="store_true", help="use Wavebody's experimental kernel"
+    )
     args = parser.parse_args()
     args.output_directory.mkdir(parents=True, exist_ok=True)
-    run(args.binary.resolve(), args.output_directory)
+    run(args.binary.resolve(), args.output_directory, tabulated=args.tabulated)

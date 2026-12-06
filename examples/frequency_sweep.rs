@@ -6,13 +6,25 @@ use wavebody::{FrequencyLimit, FrequencySweep, Point, solve_added_mass, solve_fr
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     let args = std::env::args().skip(1).collect::<Vec<_>>();
-    let (lid, args) = match args.as_slice() {
-        [option, lid, rest @ ..] if option == "--lid" => (Some(lid), rest),
-        args => (None, args),
-    };
+    let mut args = args.as_slice();
+    let mut tabulated = false;
+    let mut lid = None;
+    loop {
+        match args {
+            [option, rest @ ..] if option == "--tabulated" && !tabulated => {
+                tabulated = true;
+                args = rest;
+            }
+            [option, path, rest @ ..] if option == "--lid" && lid.is_none() => {
+                lid = Some(path);
+                args = rest;
+            }
+            _ => break,
+        }
+    }
     let [format, mesh, density, heading, frequencies @ ..] = args else {
         return Err(
-            "usage: frequency_sweep [--lid <lid.gdf>] <csv|wamit> <geometry.gdf> <density> <heading-deg> <omega>…"
+            "usage: frequency_sweep [--tabulated] [--lid <lid.gdf>] <csv|wamit> <geometry.gdf> <density> <heading-deg> <omega>…"
                 .into(),
         );
     };
@@ -46,7 +58,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     }
 
     let wave_heading = (format == "csv").then_some(heading);
-    let sweep = (lid.is_some() || frequencies.len() > 1)
+    let sweep = (lid.is_some() || tabulated || frequencies.len() > 1)
         .then(|| {
             FrequencySweep::with_lid(
                 &geometry.triangles,
@@ -59,6 +71,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         .transpose()?;
     for omega in frequencies {
         let result = match &sweep {
+            Some(sweep) if tabulated => sweep.solve_tabulated(omega, wave_heading),
             Some(sweep) => sweep.solve(omega, wave_heading),
             None => solve_frequency(
                 &geometry.triangles,
