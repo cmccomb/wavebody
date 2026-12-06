@@ -1,4 +1,4 @@
-use std::fmt;
+use std::{borrow::Cow, fmt};
 
 use nalgebra::{Complex, DMatrix, Vector3};
 
@@ -52,6 +52,7 @@ pub enum FrequencyError {
     InvalidFrequency,
     InvalidGravity,
     InvalidHeading,
+    InvalidLidPanel(usize),
 }
 
 impl fmt::Display for FrequencyError {
@@ -63,6 +64,10 @@ impl fmt::Display for FrequencyError {
             }
             Self::InvalidGravity => f.write_str("gravity must be finite and positive"),
             Self::InvalidHeading => f.write_str("wave heading must be finite"),
+            Self::InvalidLidPanel(i) => write!(
+                f,
+                "lid triangle {i} must lie in a common horizontal plane below z = 0 and face down"
+            ),
         }
     }
 }
@@ -103,7 +108,8 @@ pub fn solve_frequency(
     let k = wavenumber(omega, gravity, wave_heading)?;
     validate_body(panels, density, rotation_center)?;
     FrequencyBody {
-        panels,
+        panels: Cow::Borrowed(panels),
+        hull_count: panels.len(),
         density,
         gravity,
         rotation_center,
@@ -133,12 +139,47 @@ impl<'a> FrequencySweep<'a> {
         gravity: f64,
         rotation_center: Point,
     ) -> Result<Self, FrequencyError> {
+        Self::with_lid(panels, &[], density, gravity, rotation_center)
+    }
+
+    /// Prepare a wetted hull and an explicit lid for irregular-frequency treatment.
+    ///
+    /// Place the lid in a horizontal plane strictly below z = 0, with normals
+    /// pointing down. Supply triangles inside the hull with no intersections
+    /// or overlaps. The solver checks depth and orientation. The caller
+    /// chooses the lid depth and coverage for the frequency band of interest.
+    /// The lid has zero normal-velocity data in both boundary problems.
+    /// Forces and moments are integrated over the wetted hull.
+    ///
+    /// An empty lid is equivalent to [Self::new].
+    pub fn with_lid(
+        hull: &'a [Triangle],
+        lid: &[Triangle],
+        density: f64,
+        gravity: f64,
+        rotation_center: Point,
+    ) -> Result<Self, FrequencyError> {
         validate_gravity(gravity)?;
-        validate_body(panels, density, rotation_center)?;
-        let (rankine_potential, rankine_derivative) = rankine_matrices(panels, 1.0)?;
+        validate_body(hull, density, rotation_center)?;
+        let panels = if let Some(first) = lid.first() {
+            let z = first.vertices()[0].z;
+            for (i, panel) in lid.iter().enumerate() {
+                if z >= 0.0
+                    || panel.normal().z >= 0.0
+                    || panel.vertices().iter().any(|vertex| vertex.z != z)
+                {
+                    return Err(FrequencyError::InvalidLidPanel(i));
+                }
+            }
+            Cow::Owned([hull, lid].concat())
+        } else {
+            Cow::Borrowed(hull)
+        };
+        let (rankine_potential, rankine_derivative) = rankine_matrices(&panels, 1.0)?;
         Ok(Self {
             body: FrequencyBody {
                 panels,
+                hull_count: hull.len(),
                 density,
                 gravity,
                 rotation_center,
@@ -170,7 +211,8 @@ impl<'a> FrequencySweep<'a> {
 }
 
 struct FrequencyBody<'a> {
-    panels: &'a [Triangle],
+    panels: Cow<'a, [Triangle]>,
+    hull_count: usize,
     density: f64,
     gravity: f64,
     rotation_center: Point,
@@ -203,27 +245,32 @@ impl FrequencyBody<'_> {
         (mut single_layer, mut normal_derivative): (DMatrix<C>, DMatrix<C>),
     ) -> Result<FrequencySolution, FrequencyError> {
         let Self {
-            panels,
+            ref panels,
+            hull_count,
             density,
             gravity,
             rotation_center,
         } = *self;
+        let hull = &panels[..hull_count];
         add_wave_influence(panels, k, &mut single_layer, &mut normal_derivative)?;
         add_fluid_jump(&mut normal_derivative);
         let (mut velocities, weights) = body_modes::<C>(
-            panels,
+            hull,
             density,
             rotation_center,
             6 + usize::from(wave_heading.is_some()),
         );
+        if panels.len() > hull_count {
+            // The lid participates in the solve with homogeneous Neumann data.
+            velocities = velocities.resize_vertically(panels.len(), C::from(0.0));
+        }
 
         // Use an incident potential normalized by -i*g/omega so the same
         // dimensionless solution directly supplies the normalized pressure.
         let incident = wave_heading.map(|heading| {
             let (sin, cos) = heading.sin_cos();
             let direction = Vector::new(cos, sin, 0.0);
-            panels
-                .iter()
+            hull.iter()
                 .enumerate()
                 .map(|(i, panel)| {
                     let field = panel.centroid();
@@ -239,7 +286,7 @@ impl FrequencyBody<'_> {
             .lu()
             .solve(&velocities)
             .ok_or(AddedMassError::SingularSystem)?;
-        let mut potential = single_layer * sources;
+        let mut potential = single_layer.rows(0, hull_count) * sources;
         if let Some(incident) = incident {
             for (i, value) in incident.into_iter().enumerate() {
                 potential[(i, 6)] = gravity * (potential[(i, 6)] + value);
@@ -367,5 +414,37 @@ mod tests {
             assert_eq!(prepared.radiation_damping(), single.radiation_damping());
             assert_eq!(prepared.excitation(), single.excitation());
         }
+    }
+
+    #[test]
+    fn lid_requires_a_common_submerged_plane_and_downward_normals() {
+        let hull = tetrahedron();
+        let make_panel = |z| {
+            [
+                Point::new(0.2, 0.2, z),
+                Point::new(0.2, 0.3, z),
+                Point::new(0.3, 0.2, z),
+            ]
+        };
+        let panel = Triangle::new(make_panel(-0.8)).unwrap();
+        let different_depth = Triangle::new(make_panel(-0.7)).unwrap();
+        let surface = Triangle::new(make_panel(0.0)).unwrap();
+        let [a, b, c] = make_panel(-0.8);
+        let reversed = Triangle::new([a, c, b]).unwrap();
+        let prepare =
+            |lid: &[Triangle]| FrequencySweep::with_lid(&hull, lid, 1025.0, 9.81, Point::origin());
+        assert!(prepare(&[panel]).is_ok());
+        assert!(matches!(
+            prepare(&[surface]),
+            Err(FrequencyError::InvalidLidPanel(0))
+        ));
+        assert!(matches!(
+            prepare(&[reversed]),
+            Err(FrequencyError::InvalidLidPanel(0))
+        ));
+        assert!(matches!(
+            prepare(&[panel, different_depth]),
+            Err(FrequencyError::InvalidLidPanel(1))
+        ));
     }
 }

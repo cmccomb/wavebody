@@ -28,6 +28,15 @@ coefficients and complex excitation at the heading specified in degrees
 (the `0` above). See the [heaving-cylinder WEC example](docs/wec-validation.md)
 for the matched-solver comparison and power curve.
 
+For a surface-piercing hull, an explicit submerged lid can regularize the
+positive-frequency solve near irregular frequencies. Supply a separate GDF
+in the same coordinate system, with its triangles in a horizontal plane
+below the waterline and their normals pointing down.
+
+```sh
+cargo run --release --example frequency_sweep -- --lid lid.gdf csv hull.gdf 1025 0 5.1 5.2 5.3
+```
+
 For repeated positive-frequency solves, prepare the wetted mesh once with
 `FrequencySweep::new` and call `solve(omega, heading)` for each sample. The
 frequency sweep example uses this path for multi-frequency requests. The
@@ -72,6 +81,11 @@ with centroid quadrature after extracting both Rankine contributions. One
 dense LU factorization solves the six radiation modes and, when requested,
 the diffraction problem for one incident heading.
 
+`FrequencySweep::with_lid` includes the lid in matrix assembly with zero
+normal-velocity data for radiation and diffraction. Pressure forces and
+moments are integrated over the hull. Choose lid coverage, depth, and mesh
+resolution for the frequency band being studied.
+
 The solver integrates surface potential against each generalized normal
 velocity. Rows correspond to force or moment and columns to prescribed
 motion, both in surge, sway, heave, roll, pitch, yaw order. The Rust API
@@ -90,6 +104,8 @@ definitions, and the two-family mesh convergence study. The study evaluates
 four resolutions per family and exports the individual coefficients as CSV.
 The finite-frequency checks compare the full radiation matrices on a submerged
 ellipsoid and the heave response and power of a cylinder with Capytaine 3.0.0.
+The [matched-lid cylinder sweep](docs/wec-validation.md#matched-lid-cylinder-sweep)
+uses Capytaine 3.1.0 and crosses the first estimated irregular frequency.
 
 ```sh
 cargo test --locked --all-targets
@@ -101,9 +117,7 @@ uv run --python 3.12 --with capytaine==3.0.0 examples/check_capytaine.py target/
 ## Next solver milestones
 
 1. Export excitation and hydrostatic coefficients for a WEC-Sim model.
-2. Add irregular-frequency treatment for surface-piercing bodies and
-   benchmark across a broader wave band.
-3. Add coupled-body radiation and excitation for a two-body point absorber,
+2. Add coupled-body radiation and excitation for a two-body point absorber,
    then extend the validated range to finite water depth.
 
 ## References

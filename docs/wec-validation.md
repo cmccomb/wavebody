@@ -96,3 +96,63 @@ uv run --python 3.12 --with capytaine==3.0.0 --with matplotlib==3.11.2 \
 
 The script generates the meshes, runs both solvers, and writes a radiation
 CSV, a heave and power CSV, and a power-curve figure.
+
+## Matched-lid cylinder sweep
+
+Wavebody and Capytaine 3.1.0 solve the same triangular wetted hull and
+submerged disk. The lid radius is 0.99 m, with vertices aligned to the
+azimuths of the 1 m radius hull to keep the disk inside its polygonal
+boundary. Its normals point down. Both solvers prescribe zero normal
+velocity on the disk for radiation and diffraction and integrate
+pressure over the wetted hull. [Capytaine lid documentation](https://capytaine.org/stable/user_manual/body.html)
+
+The sweep retains the same draft, density, incident amplitude and fixed
+PTO damping as the original power example. The main cases use a lid
+0.04 m below the waterline and sample 0.65–5.65 rad/s. The grid spacing
+is 0.025 rad/s from 4.95 to 5.45 rad/s around the first estimated
+irregular frequency of 5.204 rad/s. On the 608-panel hull, the study
+also varies the lid discretization from 224 to 96 panels, moves the lid
+to 0.02 m depth, and repeats the near-frequency band with the open hull.
+
+Both solvers peak at the sampled 3.059 rad/s on the 608-panel hull with
+the 224-panel lid. Wavebody gives 21.222 W and Capytaine gives 21.221 W.
+Over the full sweep, each quantity's maximum absolute difference divided
+by its maximum reference magnitude is 0.040% for added mass, 0.034% for
+damping, 0.009% for complex excitation, 0.032% for complex heave response,
+and 0.038% for absorbed power. All tested matched-lid mesh cases pass the
+0.5% tolerance on those quantities.
+
+| Hull panels | Lid panels | Lid depth (m) | Wavebody damping at 5.20 rad/s (N s/m) | Capytaine damping at 5.20 rad/s (N s/m) |
+| ---: | ---: | ---: | ---: | ---: |
+| 608 | 224 | 0.04 | 223.21 | 222.93 |
+| 144 | 48 | 0.04 | 220.27 | 220.98 |
+| 608 | 96 | 0.04 | 233.48 | 233.51 |
+| 608 | 224 | 0.02 | 236.99 | 236.83 |
+| 608 | 0 |  | 147.83 | 150.29 |
+
+Both open-hull solves give negative radiation damping at 5.30 rad/s
+on this grid (−242 N s/m in Wavebody and −235 N s/m in Capytaine).
+With the lid, damping stays positive at all sampled frequencies.
+
+On the 608-panel hull, coarsening the lid or halving its depth changes
+Wavebody damping by up to 3.43% or 5.10%, respectively, when normalized
+by the fine-lid peak damping over 4.95–5.45 rad/s. Refining the combined
+hull and lid changes the power curve by up to 3.02% of the fine-case
+peak over the full sweep. Capytaine reports panel-resolution warnings
+on the coarse meshes at the upper frequencies. The matched-mesh
+agreement establishes solver consistency, with lid design and
+discretization still contributing uncertainty in the high-frequency tail.
+
+Run the comparison with the release example and pinned reference solver.
+
+```sh
+cargo build --locked --release --example frequency_sweep
+OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 VECLIB_MAXIMUM_THREADS=1 \
+  uv run --python 3.12 --with capytaine==3.1.0 --with matplotlib==3.11.2 \
+  examples/validate_cylinder_lid.py target/release/examples/frequency_sweep output
+```
+
+The script writes `cylinder-lid-validation.csv` with the complex heave
+excitation and response, radiation coefficients, and absorbed power. The
+figure `cylinder-lid-validation.png` shows the full power band and the
+local effect of the lid on radiation damping.

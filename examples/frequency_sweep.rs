@@ -6,16 +6,26 @@ use wavebody::{FrequencyLimit, FrequencySweep, Point, solve_added_mass, solve_fr
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     let args = std::env::args().skip(1).collect::<Vec<_>>();
-    let [format, mesh, density, heading, frequencies @ ..] = args.as_slice() else {
+    let (lid, args) = match args.as_slice() {
+        [option, lid, rest @ ..] if option == "--lid" => (Some(lid), rest),
+        args => (None, args),
+    };
+    let [format, mesh, density, heading, frequencies @ ..] = args else {
         return Err(
-            "usage: frequency_sweep <csv|wamit> <geometry.gdf> <density> <heading-deg> <omega>…"
+            "usage: frequency_sweep [--lid <lid.gdf>] <csv|wamit> <geometry.gdf> <density> <heading-deg> <omega>…"
                 .into(),
         );
     };
     if frequencies.is_empty() || (format != "csv" && format != "wamit") {
         return Err("select csv or wamit and provide at least one angular frequency".into());
     }
+    if lid.is_some() && format != "csv" {
+        return Err("--lid requires csv output".into());
+    }
     let geometry = read_gdf(BufReader::new(File::open(mesh)?))?;
+    let lid = lid
+        .map(|path| read_gdf(BufReader::new(File::open(path)?)))
+        .transpose()?;
     let density = density.parse::<f64>()?;
     let heading = heading.parse::<f64>()?.to_radians();
     let frequencies = frequencies
@@ -36,10 +46,11 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     }
 
     let wave_heading = (format == "csv").then_some(heading);
-    let sweep = (frequencies.len() > 1)
+    let sweep = (lid.is_some() || frequencies.len() > 1)
         .then(|| {
-            FrequencySweep::new(
+            FrequencySweep::with_lid(
                 &geometry.triangles,
+                lid.as_ref().map_or(&[], |geometry| &geometry.triangles),
                 density,
                 geometry.gravity,
                 Point::origin(),

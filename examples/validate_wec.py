@@ -73,33 +73,43 @@ def read_sweep_csv(output, frequencies):
     return data[..., 3], data[..., 4], data[:, :, 0, 5] + 1j * data[:, :, 0, 6]
 
 
-def rust_coefficients(binary, triangles, frequencies):
+def rust_coefficients(binary, triangles, frequencies, *, lid=None):
     with tempfile.TemporaryDirectory() as directory:
         mesh = Path(directory) / "body.gdf"
         write_sweep_mesh(mesh, triangles)
-        command = [
-            binary,
+        command = [binary]
+        if lid is not None:
+            lid_mesh = Path(directory) / "lid.gdf"
+            write_sweep_mesh(lid_mesh, lid)
+            command.extend(("--lid", lid_mesh))
+        command.extend((
             "csv",
             mesh,
             str(RHO),
             "0",
             *(repr(float(w)) for w in frequencies),
-        ]
+        ))
         output = subprocess.check_output(command, text=True)
     return read_sweep_csv(output, frequencies)
 
 
-def capytaine_body(triangles):
+def capytaine_mesh(triangles):
     vertices, indices = np.unique(triangles.reshape(-1, 3), axis=0, return_inverse=True)
     mesh = cpt.Mesh(vertices=vertices, faces=indices.reshape(-1, 3))
     assert mesh.nb_faces == len(triangles)
+    return mesh
+
+
+def capytaine_body(triangles, *, lid=None):
     return cpt.FloatingBody(
-        mesh=mesh, dofs=cpt.rigid_body_dofs(rotation_center=[0, 0, 0])
+        mesh=capytaine_mesh(triangles),
+        lid_mesh=capytaine_mesh(lid) if lid is not None else None,
+        dofs=cpt.rigid_body_dofs(rotation_center=[0, 0, 0]),
     )
 
 
-def capytaine_coefficients(triangles, frequencies, radiating, excitation):
-    body = capytaine_body(triangles)
+def capytaine_coefficients(triangles, frequencies, radiating, excitation, *, lid=None):
+    body = capytaine_body(triangles, lid=lid)
     solver = cpt.BEMSolver(method="indirect")
     mass = np.full((len(frequencies), 6, 6), np.nan)
     damping = mass.copy()

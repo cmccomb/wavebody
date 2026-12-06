@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Accept an explicit submerged lid for finite-frequency sweeps and validate
+  heave coefficients and absorbed power through the cylinder's first irregular frequency.
 - Reuse frequency-independent panel integrals across a fixed-mesh frequency
   sweep and evaluate the deep-water wave kernel once per centroid pair.
 
