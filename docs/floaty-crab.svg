@@ -1,8 +1,8 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="144" height="144" viewBox="0 0 128 128" role="img" aria-labelledby="title description">
+<svg xmlns="http://www.w3.org/2000/svg" width="280" height="280" viewBox="0 4 128 128" role="img" aria-labelledby="title description">
   <title id="title">Floaty Crab</title>
-  <desc id="description">An orange crab raises its claws while bobbing in a life ring on two teal waves.</desc>
+  <desc id="description">An orange crab with broad claws bobs in a life ring on two teal waves.</desc>
   <defs>
-    <path id="claw" d="M39 61C29 58 25 51 24 46C16 45 12 38 14 30C16 23 22 19 28 18.5C30.8 18.3 32 19.5 31 22L27.5 30C26.6 32.1 28.3 33 29.6 31.5L35 25.6C36.3 24.2 37.8 24 39 26C43.4 33.2 41.3 41.1 35.2 44.8C36.2 49.5 39 52.6 43 55Z"/>
+    <path id="claw" d="M45 59.5C34 60.3 26 55.6 22 49C13.9 49 7.5 43.8 7.5 37.1C7.5 30 14.7 26 24.2 26H30.5C33 26 34 28.3 32.4 30.3L26.7 36.5C25.8 37.5 26.8 38.9 28.1 38.5L38.2 35.1C41.7 34 43.5 35.5 43 39C42.5 44 38.6 48.4 33.2 49.2C35.6 52.3 39.4 53.5 45 53.8Z"/>
     <path id="ring-front" d="M16 71C17 58 29 54 38 56C32 60 30 62 32 65C35 70 48 73.5 64 73.5C80 73.5 93 70 96 65C98 62 96 60 90 56C99 54 111 58 112 71C112 86 92 92 64 92C36 92 16 86 16 71Z"/>
     <clipPath id="ring-clip">
       <use href="#ring-front"/>
