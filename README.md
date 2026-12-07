@@ -1,8 +1,7 @@
 # Wavebody
 
 <p align="center">
-  <img src="docs/floaty-crab.svg" alt="Floaty Crab, the Wavebody mascot" width="280" align="middle">
-  <img src="docs/wavebody-wordmark.svg" alt="Wavebody" width="204" align="middle">
+  <img src="docs/wavebody-lockup.svg" alt="Floaty Crab beside the orange Wavebody wordmark" width="500">
 </p>
 
 A native Rust boundary-element library for linear wave–body hydrodynamics.
