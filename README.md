@@ -1,5 +1,7 @@
 # Wavebody
 
+![Floaty Crab, the Wavebody mascot](docs/floaty-crab.svg)
+
 A native Rust boundary-element library for linear wave–body hydrodynamics.
 The project aims to compute the core first-order quantities available in
 Nemoh and WAMIT. Capytaine provides an independent numerical reference, and
