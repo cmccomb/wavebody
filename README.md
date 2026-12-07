@@ -1,6 +1,8 @@
 # Wavebody
 
-![Floaty Crab, the Wavebody mascot](docs/floaty-crab.svg)
+<p align="center">
+  <img src="docs/floaty-crab.svg" alt="Floaty Crab, the Wavebody mascot" width="240">
+</p>
 
 A native Rust boundary-element library for linear wave–body hydrodynamics.
 The project aims to compute the core first-order quantities available in
