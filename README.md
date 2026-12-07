@@ -5,8 +5,33 @@ The project aims to compute the core first-order quantities available in
 Nemoh and WAMIT. Capytaine provides an independent numerical reference, and
 the WAMIT text formats provide an interoperability target.
 
-Requires **Rust 1.89 or newer**. Use a local path dependency for another
-project. See [CHANGELOG.md](CHANGELOG.md) for changes.
+Requires **Rust 1.89 or newer**. Run this command from your Rust project.
+
+```sh
+cargo add wavebody@0.1.0
+```
+
+See the [API documentation](https://docs.rs/wavebody) and [changelog](CHANGELOG.md).
+
+## Heaving-cylinder quickstart
+
+The bundled example generates a CSV of heave amplitude and mean absorbed
+power.
+
+```sh
+cargo install wavebody --version 0.1.0 --locked --example heaving_cylinder
+heaving_cylinder > power.csv
+```
+
+The example uses the 144-panel hull and 48-panel lid from the
+[matched-lid cylinder validation](docs/wec-validation.md#matched-lid-cylinder-sweep).
+It models a 1 m radius cylinder with a 0.5 m draft in regular waves of
+0.05 m amplitude and a linear power take-off damper of 1,500 N·s/m. The
+sampled power peaks at about 20.94 W at 3.059 rad/s. The validation compares
+the results with Capytaine and shows how mesh resolution and lid depth
+affect the response near the first irregular frequency.
+
+From a source checkout, run `cargo run --release --example heaving_cylinder`.
 
 ## Deep-water hydrodynamics
 
@@ -21,8 +46,10 @@ cargo run --release -- path/to/hull.gdf 1025 > hull.1
 cargo run --release --example frequency_sweep -- wamit path/to/hull.gdf 1025 0 1.5 2.0 2.5 > radiation.1
 ```
 
-The default CLI writes the two limiting blocks of a WAMIT Option 1 file.
-The frequency sweep example appends added mass and damping at the requested
+Install the `wavebody` CLI with `cargo install wavebody --version 0.1.0 --locked`.
+It writes the two limiting blocks of a WAMIT Option 1 file. For positive
+frequencies, use the Rust API or the bundled `frequency_sweep` example.
+The example appends added mass and damping at the requested
 angular frequencies in rad/s. Use `csv` in place of `wamit` for dimensional
 coefficients and complex excitation at the heading specified in degrees
 (the `0` above). See the [heaving-cylinder WEC example](docs/wec-validation.md)

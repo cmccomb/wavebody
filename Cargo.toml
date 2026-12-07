@@ -6,10 +6,23 @@ edition = "2024"
 rust-version = "1.89"
 description = "Boundary element methods for linear wave–body hydrodynamics"
 readme = "README.md"
+repository = "https://github.com/cmccomb/wavebody"
 license = "MIT"
 keywords = ["hydrodynamics", "boundary-element", "waves", "engineering"]
 categories = ["mathematics", "science", "simulation"]
-include = ["src/**", "examples/**/*.rs", "examples/*.py", "tests/**", "docs/**", "Cargo.lock", "Cargo.toml", "README.md", "LICENSE", "CHANGELOG.md"]
+include = [
+    "src/**",
+    "examples/**/*.rs",
+    "examples/*.py",
+    "examples/data/*.gdf",
+    "tests/**",
+    "docs/**",
+    "Cargo.lock",
+    "Cargo.toml",
+    "README.md",
+    "LICENSE",
+    "CHANGELOG.md",
+]
 
 [dependencies]
 nalgebra = { version = "0.35.0", default-features = false, features = ["std"] }
