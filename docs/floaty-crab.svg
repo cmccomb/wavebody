@@ -1,14 +1,15 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="280" height="280" viewBox="0 4 128 128" role="img" aria-labelledby="title description">
   <title id="title">Floaty Crab</title>
-  <desc id="description">An orange crab with broad claws bobs in a life ring on two teal waves.</desc>
+  <desc id="description">An orange crab wearing sunglasses bobs in a life ring on two teal waves.</desc>
   <defs>
-    <path id="claw" d="M45 59.5C34 60.3 26 55.6 22 49C13.9 49 7.5 43.8 7.5 37.1C7.5 30 14.7 26 24.2 26H30.5C33 26 34 28.3 32.4 30.3L26.7 36.5C25.8 37.5 26.8 38.9 28.1 38.5L36.1 35.7C39.5 34.6 41.3 36.2 40.7 39.4C39.9 44 37.4 47.5 33.2 49.2C35.6 52.3 39.4 53.5 45 53.8Z"/>
-    <path id="ring-front" d="M16 71C17 58 29 54 38 56C32 60 30 62 32 65C35 70 48 73.5 64 73.5C80 73.5 93 70 96 65C98 62 96 60 90 56C99 54 111 58 112 71C112 86 92 92 64 92C36 92 16 86 16 71Z"/>
+    <path id="claw" d="M45 61C40 61 31.2 64.8 30.8 64C31.8 59.2 29 57.5 25.8 54.7C24.3 53 23 51 22 49C13.9 49 7.5 43.8 7.5 37.1C7.5 30 14.7 26 24.2 26H30.5C33 26 34 28.3 32.4 30.3L26.7 36.5C25.8 37.5 26.8 38.9 28.1 38.5L36.1 35.7C39.5 34.6 41.3 36.2 40.7 39.4C39.9 44 37.4 47.5 33.2 49.2C35.4 52.1 38 52 41.3 50.3C43.5 49.2 45 51 45 54Z"/>
+    <path id="ring-front" d="M16 71C16 65 21 60 28 58.5C29.5 58.2 30.1 59.3 29.8 60.8C28.5 67.2 45.8 73.5 64 73.5C82.2 73.5 99.5 67.2 98.2 60.8C97.9 59.3 98.5 58.2 100 58.5C107 60 112 65 112 71C112 86 92 92 64 92C36 92 16 86 16 71Z"/>
+    <path id="lens" d="M45.5 30.8H58.7C60.4 30.8 61.4 32.1 61 33.8L60 39.3C59.5 42 57.6 43.4 55 43.4H49.5C46.7 43.4 44.9 42 44.4 39.3L43.4 33.8C43.1 32.1 43.9 30.8 45.5 30.8Z"/>
     <clipPath id="ring-clip">
       <use href="#ring-front"/>
     </clipPath>
   </defs>
-  <ellipse cx="64" cy="71" rx="46" ry="18" fill="#fff0d7"/>
+  <ellipse cx="64" cy="71" rx="48" ry="21" fill="#fff0d7"/>
   <ellipse cx="64" cy="68" rx="36" ry="12" fill="#bd3627"/>
   <g fill="#ef4b35">
     <use href="#claw"/>
@@ -18,15 +19,17 @@
     <circle cx="76.2" cy="36.5" r="7.8"/>
   </g>
   <g fill="#352221">
-    <circle cx="51.8" cy="36.5" r="5.1"/>
-    <circle cx="76.2" cy="36.5" r="5.1"/>
     <path d="M58 52.6C61.9 54.2 66.1 54.2 70 52.6C71.1 52.2 72.2 53.1 72 54.4C71 60 67.9 62.4 64 62.4C60.1 62.4 57 60 56 54.4C55.8 53.1 56.9 52.2 58 52.6Z"/>
   </g>
-  <g fill="#fff0d7">
-    <circle cx="53.5" cy="34.8" r="1.5"/>
-    <circle cx="77.9" cy="34.8" r="1.5"/>
-    <use href="#ring-front"/>
+  <g fill="#2f2528">
+    <path d="M59.7 34.8C62.1 32.2 65.9 32.2 68.3 34.8"
+          fill="none" stroke="#2f2528" stroke-width="2.6" stroke-linecap="round"/>
+    <use href="#lens"/>
+    <use href="#lens" transform="translate(128 0) scale(-1 1)"/>
   </g>
+  <path d="M47.7 36.2L51.7 33.9M71.1 36.2L75.1 33.9"
+        fill="none" stroke="#91cfce" stroke-width="1.45" stroke-linecap="round"/>
+  <use href="#ring-front" fill="#fff0d7"/>
   <g fill="#fb631f" clip-path="url(#ring-clip)">
     <path d="M12 72C17 66 25 63 33 64L41 69C31 72 25 81 25 92L12 84Z"/>
     <path d="M51 71H77C82 79 84 89 81 97H47C44 89 46 79 51 71Z"/>
