@@ -1,138 +1,111 @@
+[![CI](https://github.com/cmccomb/wavebody/actions/workflows/tests.yml/badge.svg)](https://github.com/cmccomb/wavebody/actions/workflows/tests.yml)
+[![Crates.io](https://img.shields.io/crates/v/wavebody.svg)](https://crates.io/crates/wavebody)
+[![docs.rs](https://docs.rs/wavebody/badge.svg)](https://docs.rs/wavebody)
+
 # Wavebody
 
 <p align="center">
   <img src="docs/wavebody-lockup.svg" alt="Floaty Crab beside the orange Wavebody wordmark" width="500">
 </p>
 
-A native Rust boundary-element library for linear wave–body hydrodynamics.
-The project aims to compute the core first-order quantities available in
-Nemoh and WAMIT. Capytaine provides an independent numerical reference, and
-the WAMIT text formats provide an interoperability target.
+**First-order wave–body hydrodynamics in Rust.**
 
-Requires **Rust 1.89 or newer**. Use a local path dependency for another
-project. See [CHANGELOG.md](CHANGELOG.md) for changes.
+Wavebody is an MIT-licensed boundary-element library and CLI for one rigid body
+in deep water. It computes 6×6 added-mass and radiation-damping matrices,
+complex wave excitation, and the zero- and infinite-frequency added-mass
+limits. Use a triangular wetted mesh or a low-order WAMIT `.gdf` file.
 
-## Deep-water hydrodynamics
+## Get started
 
-`wavebody` solves radiation and linear wave excitation for a single rigid
-body in infinite depth. It returns 6×6 added-mass and radiation-damping
-matrices, optional complex excitation, and the two exact added-mass limits.
-It accepts a triangular wetted mesh or a low-order WAMIT `.gdf` file.
+Requires Rust 1.89 or newer. Add the library to your Rust project.
 
 ```sh
-cargo run --release --example hemisphere
-cargo run --release -- path/to/hull.gdf 1025 > hull.1
-cargo run --release --example frequency_sweep -- wamit path/to/hull.gdf 1025 0 1.5 2.0 2.5 > radiation.1
+cargo add wavebody
 ```
 
-The default CLI writes the two limiting blocks of a WAMIT Option 1 file.
-The frequency sweep example appends added mass and damping at the requested
-angular frequencies in rad/s. Use `csv` in place of `wamit` for dimensional
-coefficients and complex excitation at the heading specified in degrees
-(the `0` above). See the [heaving-cylinder WEC example](docs/wec-validation.md)
-for the matched-solver comparison and power curve.
-
-For a surface-piercing hull, an explicit submerged lid can regularize the
-positive-frequency solve near irregular frequencies. Supply a separate GDF
-in the same coordinate system, with its triangles in a horizontal plane
-below the waterline and their normals pointing down.
-
-```sh
-cargo run --release --example frequency_sweep -- --lid lid.gdf csv hull.gdf 1025 0 5.1 5.2 5.3
-```
-
-For repeated positive-frequency solves, prepare the wetted mesh once with
-`FrequencySweep::new` and call `solve(omega, heading)` for each sample. The
-frequency sweep example uses this path for multi-frequency requests. The
-prepared sweep stores two real influence matrices, about `16 N²` bytes
-for `N` panels, in addition to the working matrices for a solve.
-
-`FrequencySweep::solve_tabulated` and the example's `--tabulated` flag
-enable experimental interpolation of the deep-water wave term. See
-[frequency sweep performance](docs/sweep-performance.md) for timings,
-coefficient differences, and the benchmark command.
-
-The CLI takes fluid density in the mass and length units of the geometry.
-Use kg/m³ for geometry in metres. It assumes the GDF datum already puts the
-mean free surface at `z = 0` and uses the GDF origin as the rotation center.
-The library accepts an explicit rotation center. Use the complete wetted
-hull, with normals pointing into the fluid. The mesh can end at the waterline.
-The GDF reader expands x/y symmetry planes and splits quadrilaterals along
-their first-to-third-vertex diagonal. Trim surfaces or reposition body-frame
-coordinates before solving if the GDF comes from a run that sets those
-parameters separately.
+Compute heave added mass and damping at 3 rad/s. Save the
+[bundled cylinder hull](examples/data/cylinder.gdf) as `hull.gdf` or supply
+your own WAMIT geometry in metres.
 
 ```rust
-use wavebody::wamit::read_gdf;
-use wavebody::{FrequencyLimit, Point, solve_added_mass};
+use std::{fs::File, io::BufReader};
+use wavebody::{Point, solve_frequency, wamit::read_gdf};
 
-fn surge_added_mass(gdf: &[u8]) -> Result<f64, Box<dyn std::error::Error>> {
-    let geometry = read_gdf(gdf)?;
-    let added_mass = solve_added_mass(
-        &geometry.triangles,
-        FrequencyLimit::Zero,
+fn main() -> Result<(), Box<dyn std::error::Error>> {
+    let hull = read_gdf(BufReader::new(File::open("hull.gdf")?))?;
+    let result = solve_frequency(
+        &hull.triangles,
+        3.0,
         1025.0,
+        hull.gravity,
         Point::origin(),
+        Some(0.0),
     )?;
-    Ok(added_mass.coefficients()[0][0])
+    let heave = 2;
+    let added_mass = result.added_mass()[heave][heave];
+    let damping = result.radiation_damping()[heave][heave];
+    println!("Heave added mass is {added_mass:.1} kg.");
+    println!("Heave radiation damping is {damping:.1} N s/m.");
+    Ok(())
 }
 ```
 
-## Numerical method
+## Heaving-cylinder example
 
-The indirect formulation distributes constant sources on flat triangles and
-enforces the normal-velocity boundary condition at triangle centroids. The
-kernel is `-1/(4πr)` plus a reflected image at zero frequency and minus that
-image at infinite frequency. Edge integrals and signed solid angles evaluate
-the Rankine contribution, with a fluid-side jump of `+1/2` in the normal
-derivative. At finite frequency, the complex outgoing-wave term is integrated
-with centroid quadrature after extracting both Rankine contributions. One
-dense LU factorization solves the six radiation modes and, when requested,
-the diffraction problem for one incident heading.
+Run the bundled wave energy converter example from a source checkout.
 
-`FrequencySweep::with_lid` includes the lid in matrix assembly with zero
-normal-velocity data for radiation and diffraction. Pressure forces and
-moments are integrated over the hull. Choose lid coverage, depth, and mesh
-resolution for the frequency band being studied.
+```sh
+cargo run --locked --release --example heaving_cylinder > power.csv
+```
 
-The solver integrates surface potential against each generalized normal
-velocity. Rows correspond to force or moment and columns to prescribed
-motion, both in surge, sway, heave, roll, pitch, yaw order. The Rust API
-returns the dimensional matrix without imposing reciprocity. WAMIT output
-divides by `ρL³`, `ρL⁴`, or `ρL⁵` for translation, mixed, or rotation blocks.
-Positive-frequency damping is divided by an additional factor of `ω`.
+The example sweeps a cylinder with a submerged lid and a linear power
+take-off damper. The CSV reports heave amplitude and mean absorbed power.
+On the bundled 144-panel hull and 48-panel lid, peak power is 20.94 W at
+3.059 rad/s. The example can also be installed with
+`cargo install wavebody --locked --example heaving_cylinder` and run with
+`heaving_cylinder > power.csv`.
+
+## WAMIT export
+
+```sh
+cargo install wavebody --locked
+wavebody hull.gdf 1025 > hull.1
+```
+
+The installed CLI writes the zero- and infinite-frequency added-mass blocks
+in WAMIT Option 1 format. The `frequency_sweep` example also writes
+positive-frequency radiation coefficients in `.1` format, or dimensional
+radiation and complex excitation in CSV. See the
+[export commands and conventions](docs/numerical-method.md#wamit-export).
 
 ## Validation
 
-The Rust integration tests compare four configurations against potential-flow
-solutions for a sphere and ellipsoids. They cover all six rigid-body modes
-across the two frequency limits, including rotational inertia, symmetry
-zeros, and nonzero translation–rotation coupling. See
-[analytical cases and results](docs/validation.md) for the formulas, error
-definitions, and the two-family mesh convergence study. The study evaluates
-four resolutions per family and exports the individual coefficients as CSV.
-The finite-frequency checks compare the full radiation matrices on a submerged
-ellipsoid and the heave response and power of a cylinder with Capytaine 3.0.0.
-The [matched-lid cylinder sweep](docs/wec-validation.md#matched-lid-cylinder-sweep)
-uses Capytaine 3.1.0 and crosses the first estimated irregular frequency.
+The plot compares Wavebody with Capytaine 3.1.0 on a matched 608-panel hull
+and 224-panel lid. The two solvers peak at 3.059 rad/s with 21.222 W and
+21.221 W, respectively. The lid keeps heave damping positive across the
+sampled band around the first irregular frequency.
+[Meshes, settings, and reproduction commands](docs/wec-validation.md#matched-lid-cylinder-sweep)
 
-```sh
-cargo test --locked --all-targets
-cargo test --locked --release --test analytical mesh_refinement_study -- --ignored --nocapture
-cargo build --release
-uv run --python 3.12 --with capytaine==3.0.0 examples/check_capytaine.py target/release/wavebody
-```
+![Matched-lid cylinder benchmark. Wavebody and Capytaine power curves overlap, and the lid removes the negative damping observed on the open hull near 5.3 rad/s.](docs/cylinder-lid-validation.png)
 
-## Next solver milestones
+- [Analytical validation](docs/validation.md) covers sphere and ellipsoid
+  solutions and mesh convergence at the two added-mass limits.
+- [Finite-frequency validation](docs/wec-validation.md) compares ellipsoid
+  radiation and cylinder heave and power with Capytaine.
+- [Sweep benchmarks](docs/sweep-performance.md) report timings and coefficient
+  differences for direct quadrature and opt-in tabulation.
+- [Numerical method and conventions](docs/numerical-method.md) documents mesh
+  requirements, lid placement, and coefficient normalization.
 
-1. Export excitation and hydrostatic coefficients for a WEC-Sim model.
-2. Add coupled-body radiation and excitation for a two-body point absorber,
-   then extend the validated range to finite water depth.
+## Roadmap
 
-## References
+The next milestones are excitation and hydrostatic export for WEC-Sim, coupled
+radiation and excitation for a two-body point absorber, and finite water depth.
 
-- First-order radiation and diffraction scope. [Nemoh documentation](https://lheea.gitlab.io/Nemoh/description.html)
-- Source formulation and free-surface kernel limits. [Capytaine theory](https://capytaine.org/stable/theory_manual/theory.html), [infinite-depth Green function](https://capytaine.org/v3.0.0/theory_manual/inf_depth_green_function.html)
-- Low-order geometry and coefficient conventions. [WAMIT geometry](https://www.wamit.com/manual7.x/html/images/wamit_v75manualch6.html), [normalization](https://www.wamit.com/manual7.x/html/wamit_v75manualch3.html), [numeric output](https://www.wamit.com/manual7.x/html/wamit_v75manualch5.html)
-- Analytical panel integrals and solid angle. [Wilton et al.](https://usncursi.org/archive/aps-ursi/2020/pdfs/1237.pdf), [van Oosterom](https://link.springer.com/article/10.1007/s11517-011-0837-9)
-- Full-sphere analytical added mass. [MIT Hydrodynamics](https://web.mit.edu/2.016/www/handouts/Added_Mass_Derivation_050916.pdf)
+## Feedback and citation
+
+For questions and numerical discrepancies, open a [GitHub issue](https://github.com/cmccomb/wavebody/issues).
+Include the Wavebody version, mesh, and solve settings so others can reproduce
+the result. Cite the [release](https://github.com/cmccomb/wavebody/releases)
+or commit used in published analyses. See the [changelog](CHANGELOG.md) and
+[MIT license](LICENSE).
