@@ -5,7 +5,8 @@
 # Wavebody
 
 <p align="center">
-  <img src="docs/floaty-crab.svg" alt="Floaty Crab, the Wavebody mascot" width="240">
+  <img src="docs/floaty-crab.svg" alt="Floaty Crab, the Wavebody mascot" width="280" align="middle">
+  <img src="docs/wavebody-wordmark.svg" alt="Wavebody" width="164" align="middle">
 </p>
 
 **First-order wave–body hydrodynamics in Rust.**
