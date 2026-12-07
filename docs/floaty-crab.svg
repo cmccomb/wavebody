@@ -1,0 +1,39 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="144" height="144" viewBox="0 0 128 128" role="img" aria-labelledby="title description">
+  <title id="title">Floaty Crab</title>
+  <desc id="description">An orange crab raises its claws while bobbing in a life ring on two teal waves.</desc>
+  <defs>
+    <path id="claw" d="M39 61C29 58 25 51 24 46C16 45 12 38 14 30C16 23 22 19 28 18.5C30.8 18.3 32 19.5 31 22L27.5 30C26.6 32.1 28.3 33 29.6 31.5L35 25.6C36.3 24.2 37.8 24 39 26C43.4 33.2 41.3 41.1 35.2 44.8C36.2 49.5 39 52.6 43 55Z"/>
+    <path id="ring-front" d="M16 71C17 58 29 54 38 56C32 60 30 62 32 65C35 70 48 73.5 64 73.5C80 73.5 93 70 96 65C98 62 96 60 90 56C99 54 111 58 112 71C112 86 92 92 64 92C36 92 16 86 16 71Z"/>
+    <clipPath id="ring-clip">
+      <use href="#ring-front"/>
+    </clipPath>
+  </defs>
+  <ellipse cx="64" cy="71" rx="46" ry="18" fill="#fff0d7"/>
+  <ellipse cx="64" cy="68" rx="36" ry="12" fill="#bd3627"/>
+  <g fill="#ef4b35">
+    <use href="#claw"/>
+    <use href="#claw" transform="translate(128 0) scale(-1 1)"/>
+    <path d="M46.5 48L47 40H56.5L56 46H72L71.5 40H81L81.5 48C92 52 99 60 99 72V77H29V72C29 60 36 52 46.5 48Z"/>
+    <circle cx="51.8" cy="36.5" r="7.8"/>
+    <circle cx="76.2" cy="36.5" r="7.8"/>
+  </g>
+  <g fill="#352221">
+    <circle cx="51.8" cy="36.5" r="5.1"/>
+    <circle cx="76.2" cy="36.5" r="5.1"/>
+    <path d="M58 52.6C61.9 54.2 66.1 54.2 70 52.6C71.1 52.2 72.2 53.1 72 54.4C71 60 67.9 62.4 64 62.4C60.1 62.4 57 60 56 54.4C55.8 53.1 56.9 52.2 58 52.6Z"/>
+  </g>
+  <g fill="#fff0d7">
+    <circle cx="53.5" cy="34.8" r="1.5"/>
+    <circle cx="77.9" cy="34.8" r="1.5"/>
+    <use href="#ring-front"/>
+  </g>
+  <g fill="#fb631f" clip-path="url(#ring-clip)">
+    <path d="M12 72C17 66 25 63 33 64L41 69C31 72 25 81 25 92L12 84Z"/>
+    <path d="M51 71H77C82 79 84 89 81 97H47C44 89 46 79 51 71Z"/>
+    <path d="M116 72C111 66 103 63 95 64L87 69C97 72 103 81 103 92L116 84Z"/>
+  </g>
+  <g fill="none" stroke="#08717b" stroke-linecap="round" stroke-width="7">
+    <path d="M15 89C24 88 26 95 35 95S46 89 55 89S66 96 75 96S86 89 95 89S105 94 113 89"/>
+    <path d="M19 102C28 99 29 107 39 107S49 101 58 101S68 107 77 107S87 101 96 101S104 105 109 102"/>
+  </g>
+</svg>
