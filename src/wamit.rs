@@ -255,8 +255,7 @@ mod tests {
         );
     }
 
-    #[test]
-    fn exports_finite_frequency_added_mass_and_damping() {
+    fn small_frequency_solution() -> FrequencySolution {
         use crate::solve_frequency;
         let south = Point::new(0.0, 0.0, -1.0);
         let rim = [
@@ -268,7 +267,12 @@ mod tests {
         let panels = std::array::from_fn::<_, 4, _>(|i| {
             Triangle::new([south, rim[(i + 1) % 4], rim[i]]).unwrap()
         });
-        let solution = solve_frequency(&panels, 1.4, 1025.0, 9.81, Point::origin(), None).unwrap();
+        solve_frequency(&panels, 1.4, 1025.0, 9.81, Point::origin(), None).unwrap()
+    }
+
+    #[test]
+    fn exports_finite_frequency_added_mass_and_damping() {
+        let solution = small_frequency_solution();
         assert!(solution.excitation().is_none());
         let mut output = Vec::new();
         write_radiation(&mut output, &solution, 2.0).unwrap();
@@ -287,5 +291,20 @@ mod tests {
         assert!((heave[3] * scale - solution.added_mass()[2][2]).abs() < 1e-8);
         assert!((heave[4] * scale * 1.4 - solution.radiation_damping()[2][2]).abs() < 1e-8);
         assert!(heave[4] > 0.0);
+    }
+
+    #[test]
+    fn rejects_invalid_reference_lengths_without_partial_output() {
+        let solution = small_frequency_solution();
+        for length in [0.0, -1.0, f64::NAN, f64::INFINITY, f64::NEG_INFINITY] {
+            let mut output = Vec::new();
+            let error = write_radiation(&mut output, &solution, length).unwrap_err();
+            assert_eq!(
+                error.kind(),
+                io::ErrorKind::InvalidInput,
+                "length: {length}"
+            );
+            assert!(output.is_empty(), "unexpected output for length {length}");
+        }
     }
 }
