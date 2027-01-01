@@ -50,6 +50,19 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 }
 ```
 
+## Inspect a GDF mesh
+
+Check the geometry's bounds, panel count after symmetry expansion, and waterline
+datum before solving. Run from a source checkout with Cargo:
+
+```sh
+cargo run --locked --example inspect_gdf -- examples/data/cylinder.gdf
+```
+
+Replace the bundled file path with your own GDF. The example reports coordinates
+as supplied, warns if any vertex is above the assumed free surface at `z = 0`,
+and does not move the mesh or run a solve.
+
 ## Heaving-cylinder example
 
 Run the bundled wave energy converter example from a source checkout.
