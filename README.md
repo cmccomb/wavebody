@@ -90,6 +90,7 @@ in WAMIT Option 1 format. The `frequency_sweep` example also writes
 positive-frequency radiation coefficients in `.1` format, or dimensional
 radiation and complex excitation in CSV. See the
 [export commands and conventions](docs/numerical-method.md#wamit-export).
+[Follow the cylinder heave sweep tutorial](docs/cylinder-heave.md) for a complete mesh-to-coefficients example.
 
 ## Validation
 
